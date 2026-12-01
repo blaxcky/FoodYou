@@ -1,6 +1,19 @@
 package com.maksimowiczm.foodyou.app.ui.workout
 
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.imePadding
+import androidx.compose.foundation.layout.size
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.Gif
+import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.Icon
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.SnackbarHost
+import androidx.compose.material3.SnackbarHostState
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.ui.draw.clip
+import kotlinx.coroutines.launch
 import androidx.compose.foundation.layout.consumeWindowInsets
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.toggleable
@@ -72,9 +85,18 @@ fun WorkoutExerciseEditorScreen(
     }
     val form by viewModel.form.collectAsStateWithLifecycle()
     val weight by viewModel.latestWeightKg.collectAsStateWithLifecycle()
+    val snackbar = remember { SnackbarHostState() }
+    val scope = rememberCoroutineScope()
+    val importFailed = stringResource(Res.string.workout_gif_import_failed)
+    val pickGif =
+        rememberPickWorkoutGif(
+            onPicked = viewModel::setMedia,
+            onError = { scope.launch { snackbar.showSnackbar(importFailed) } },
+        )
 
     Scaffold(
         modifier = modifier,
+        snackbarHost = { SnackbarHost(snackbar) },
         containerColor = MaterialTheme.colorScheme.surfaceContainer,
         topBar = {
             TopAppBar(
@@ -105,6 +127,8 @@ fun WorkoutExerciseEditorScreen(
             onUpdate = viewModel::update,
             onArchive = { viewModel.setArchived(true, onBack) },
             onRestore = { viewModel.setArchived(false, onBack) },
+            onPickGif = pickGif,
+            onRemoveGif = { viewModel.setMedia(null) },
             modifier = Modifier.fillMaxSize().padding(padding).consumeWindowInsets(padding).imePadding(),
         )
     }
@@ -119,6 +143,11 @@ internal fun WorkoutExerciseEditorContent(
     onArchive: () -> Unit,
     modifier: Modifier = Modifier,
     onRestore: () -> Unit = {},
+    onPickGif: () -> Unit = {},
+    onRemoveGif: () -> Unit = {},
+    gifPreview: @Composable (mediaPath: String, modifier: Modifier) -> Unit = { path, previewModifier ->
+        WorkoutExerciseGif(path, contentDescription = null, modifier = previewModifier)
+    },
 ) {
     val separator = decimalSeparator()
     var showAddWeight by remember { mutableStateOf(false) }
@@ -211,6 +240,38 @@ internal fun WorkoutExerciseEditorContent(
                     checked = form.askDistance,
                     onChange = { checked -> onUpdate { copy(askDistance = checked) } },
                 )
+            }
+        }
+
+        EditorCard {
+            FieldLabel(stringResource(Res.string.workout_gif_title))
+            val mediaPath = form.mediaPath
+            if (mediaPath == null) {
+                Text(
+                    stringResource(Res.string.workout_gif_hint),
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+                OutlinedButton(onClick = onPickGif, modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)) {
+                    Icon(Icons.Outlined.Gif, contentDescription = null, modifier = Modifier.size(ButtonDefaults.IconSize))
+                    Text(stringResource(Res.string.workout_gif_pick), modifier = Modifier.padding(start = 8.dp))
+                }
+            } else {
+                gifPreview(
+                    mediaPath,
+                    Modifier.fillMaxWidth()
+                        .height(180.dp)
+                        .clip(MaterialTheme.shapes.large)
+                        .background(MaterialTheme.colorScheme.surfaceContainerHigh),
+                )
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    OutlinedButton(onClick = onPickGif, modifier = Modifier.weight(1f).heightIn(min = 48.dp)) {
+                        Text(stringResource(Res.string.workout_gif_replace))
+                    }
+                    TextButton(onClick = onRemoveGif, modifier = Modifier.weight(1f).heightIn(min = 48.dp)) {
+                        Text(stringResource(Res.string.workout_gif_remove), color = MaterialTheme.colorScheme.error)
+                    }
+                }
             }
         }
 

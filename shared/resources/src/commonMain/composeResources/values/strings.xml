@@ -1212,6 +1212,15 @@
     <string name="workout_remove_weight">Remove %1$s kg</string>
     <string name="workout_weight_kg">Weight in kg</string>
     <string name="workout_note">Note</string>
+    <string name="workout_gif_title">Demonstration GIF</string>
+    <string name="workout_gif_hint">Add a GIF from your phone that shows how the exercise is done. It appears when you log a set.</string>
+    <string name="workout_gif_pick">Choose GIF</string>
+    <string name="workout_gif_replace">Replace</string>
+    <string name="workout_gif_remove">Remove</string>
+    <string name="workout_gif_hide">Hide GIF</string>
+    <string name="workout_gif_show">Show GIF</string>
+    <string name="workout_gif_import_failed">This file could not be added. Choose a GIF up to 20 MB.</string>
+    <string name="workout_gif_content_description">Demonstration of %1$s</string>
     <string name="workout_calories">Calories</string>
     <string name="workout_kcal_per_set">Fixed value per set</string>
     <string name="workout_kcal_per_rep">Per repetition</string>

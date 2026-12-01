@@ -5,6 +5,7 @@ import androidx.sqlite.SQLiteConnection
 import androidx.sqlite.driver.AndroidSQLiteDriver
 import androidx.sqlite.execSQL
 import androidx.test.ext.junit.runners.AndroidJUnit4
+import com.maksimowiczm.foodyou.app.infrastructure.room.WorkoutMediaMigration
 import com.maksimowiczm.foodyou.app.infrastructure.room.WorkoutMigration
 import java.io.File
 import kotlin.test.assertEquals
@@ -96,6 +97,31 @@ class WorkoutMigrationTest {
                 migrated.execSQL(
                     "INSERT INTO WorkoutEntry (exerciseId,dateEpochDay,minuteOfDay,energyKcal,createdEpochSeconds,updatedEpochSeconds) VALUES (99,20000,0,1,0,0)"
                 )
+            }
+        }
+    }
+
+    @Test
+    fun mediaMigrationAddsTheGifColumnAndKeepsExercises() {
+        AndroidSQLiteDriver().open(":memory:").use { migrated ->
+            migrated.createTables(schema(57))
+            migrated.execSQL(
+                "INSERT INTO WorkoutExercise (id,name,kind,measure,usesWeight,weightOptionsKg,note,kcalMode,kcalValue,helpsWith,reminderDays,cardioConversion,cardioFactor,cardioDiscountPercent,askDistance,excludeSteps,archived,createdEpochSeconds) VALUES (1,'Liegestütz','Strength','Reps',0,'','','PerSet',1,'',NULL,'Device',1,0,0,1,0,0)"
+            )
+            WorkoutMediaMigration.migrate(migrated)
+
+            AndroidSQLiteDriver().open(":memory:").use { fresh ->
+                fresh.createTables(schema(58))
+                assertEquals(
+                    fresh.workoutSql().getValue("WorkoutExercise"),
+                    migrated.workoutSql().getValue("WorkoutExercise"),
+                )
+            }
+
+            migrated.prepare("SELECT name, mediaPath FROM WorkoutExercise WHERE id=1").use {
+                assertTrue(it.step())
+                assertEquals("Liegestütz", it.getText(0))
+                assertTrue(it.isNull(1))
             }
         }
     }

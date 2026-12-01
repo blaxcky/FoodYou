@@ -6,11 +6,13 @@ import com.maksimowiczm.foodyou.workout.domain.WorkoutGoals
 import com.maksimowiczm.foodyou.workout.domain.WorkoutRepository
 import com.maksimowiczm.foodyou.workout.infrastructure.RoomWorkoutRepository
 import com.maksimowiczm.foodyou.workout.infrastructure.WorkoutDao
+import com.maksimowiczm.foodyou.workout.infrastructure.workoutMediaStorageModule
 import org.koin.dsl.module
 
 val workoutModule = module {
     factory<WorkoutDao> { get<FoodYouDatabase>().workoutDao }
     factory<WorkoutRepository> { RoomWorkoutRepository(get()) }
+    workoutMediaStorageModule()
 }
 
 val Settings.workoutGoals: WorkoutGoals

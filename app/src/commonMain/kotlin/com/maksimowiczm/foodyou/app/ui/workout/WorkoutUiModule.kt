@@ -21,6 +21,7 @@ fun Module.workoutUi() {
             repository = get(),
             dateProvider = get(),
             weightRepository = get(),
+            mediaStorage = get(),
         )
     }
     viewModel {

@@ -1086,6 +1086,15 @@
     <string name="workout_remove_weight">%1$s kg entfernen</string>
     <string name="workout_weight_kg">Gewicht in kg</string>
     <string name="workout_note">Notiz</string>
+    <string name="workout_gif_title">Vorführ-GIF</string>
+    <string name="workout_gif_hint">Füge ein GIF vom Handy hinzu, das zeigt, wie die Übung geht. Es erscheint, wenn du einen Satz einträgst.</string>
+    <string name="workout_gif_pick">GIF wählen</string>
+    <string name="workout_gif_replace">Ersetzen</string>
+    <string name="workout_gif_remove">Entfernen</string>
+    <string name="workout_gif_hide">GIF ausblenden</string>
+    <string name="workout_gif_show">GIF zeigen</string>
+    <string name="workout_gif_import_failed">Diese Datei konnte nicht hinzugefügt werden. Wähle ein GIF bis 20 MB.</string>
+    <string name="workout_gif_content_description">Vorführung: %1$s</string>
     <string name="workout_calories">Kalorien</string>
     <string name="workout_kcal_per_set">Fester Wert je Satz</string>
     <string name="workout_kcal_per_rep">Je Wiederholung</string>

@@ -115,6 +115,7 @@ internal fun WorkoutExerciseEntity.toModel(): WorkoutExercise =
         askDistance = askDistance,
         excludeSteps = excludeSteps,
         archived = archived,
+        mediaPath = mediaPath,
         createdAt = Instant.fromEpochSeconds(createdEpochSeconds),
     )
 
@@ -138,6 +139,7 @@ internal fun WorkoutExercise.toEntity(): WorkoutExerciseEntity =
         excludeSteps = excludeSteps,
         archived = archived,
         createdEpochSeconds = createdAt.epochSeconds,
+        mediaPath = mediaPath,
     )
 
 internal fun WorkoutEntryEntity.toModel(): WorkoutEntry =

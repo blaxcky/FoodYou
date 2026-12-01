@@ -10,6 +10,7 @@ import com.maksimowiczm.foodyou.workout.domain.StrengthMeasure
 import com.maksimowiczm.foodyou.workout.domain.WorkoutExercise
 import com.maksimowiczm.foodyou.workout.domain.WorkoutExerciseId
 import com.maksimowiczm.foodyou.workout.domain.WorkoutKind
+import com.maksimowiczm.foodyou.workout.domain.WorkoutMediaStorage
 import com.maksimowiczm.foodyou.workout.domain.WorkoutRepository
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
@@ -39,6 +40,7 @@ internal data class WorkoutExerciseForm(
     val askDistance: Boolean = false,
     val excludeSteps: Boolean = true,
     val archived: Boolean = false,
+    val mediaPath: String? = null,
     val isLoading: Boolean = false,
     val isSaving: Boolean = false,
 ) {
@@ -69,6 +71,7 @@ internal class WorkoutExerciseEditorViewModel(
     private val repository: WorkoutRepository,
     private val dateProvider: DateProvider,
     weightRepository: WeightRepository,
+    private val mediaStorage: WorkoutMediaStorage,
 ) : ViewModel() {
     private val mutableForm = MutableStateFlow(WorkoutExerciseForm())
     val form: StateFlow<WorkoutExerciseForm> = mutableForm.asStateFlow()
@@ -80,6 +83,9 @@ internal class WorkoutExerciseEditorViewModel(
             .stateIn(viewModelScope, SharingStarted.WhileSubscribed(2_000), null)
 
     private var loadedId: Long? = -1
+
+    /** GIFs picked in this editor that are not saved yet; deleted when they are dropped. */
+    private val unsavedMedia = mutableSetOf<String>()
 
     fun load(id: Long?, kind: WorkoutKind?) {
         if (loadedId == id) return
@@ -99,6 +105,15 @@ internal class WorkoutExerciseEditorViewModel(
         mutableForm.value = mutableForm.value.transform()
     }
 
+    /** Sets or removes the GIF; a picked but unsaved GIF it replaces is deleted right away. */
+    fun setMedia(mediaPath: String?) {
+        val previous = mutableForm.value.mediaPath
+        if (previous == mediaPath) return
+        if (previous != null && unsavedMedia.remove(previous)) mediaStorage.delete(previous)
+        if (mediaPath != null) unsavedMedia += mediaPath
+        mutableForm.value = mutableForm.value.copy(mediaPath = mediaPath)
+    }
+
     fun save(onDone: () -> Unit) {
         val form = mutableForm.value
         if (!form.canSave) return
@@ -109,6 +124,9 @@ internal class WorkoutExerciseEditorViewModel(
             val exercise = form.toExercise(existing?.createdAt ?: dateProvider.nowInstant())
             if (existing == null) repository.createExercise(exercise)
             else repository.updateExercise(exercise.copy(kind = existing.kind))
+            exercise.mediaPath?.let(unsavedMedia::remove)
+            val replaced = existing?.mediaPath
+            if (replaced != null && replaced != exercise.mediaPath) mediaStorage.delete(replaced)
             onDone()
         }
     }
@@ -119,6 +137,11 @@ internal class WorkoutExerciseEditorViewModel(
             repository.setExerciseArchived(id, archived)
             onDone()
         }
+    }
+
+    override fun onCleared() {
+        unsavedMedia.forEach(mediaStorage::delete)
+        unsavedMedia.clear()
     }
 }
 
@@ -141,6 +164,7 @@ internal fun WorkoutExercise.toForm(): WorkoutExerciseForm =
         askDistance = askDistance,
         excludeSteps = excludeSteps,
         archived = archived,
+        mediaPath = mediaPath,
     )
 
 internal fun WorkoutExerciseForm.toExercise(createdAt: kotlin.time.Instant): WorkoutExercise =
@@ -162,5 +186,6 @@ internal fun WorkoutExerciseForm.toExercise(createdAt: kotlin.time.Instant): Wor
         askDistance = askDistance,
         excludeSteps = excludeSteps,
         archived = archived,
+        mediaPath = mediaPath,
         createdAt = createdAt,
     )

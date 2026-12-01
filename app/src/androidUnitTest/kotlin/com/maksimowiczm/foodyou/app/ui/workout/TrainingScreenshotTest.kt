@@ -4,6 +4,9 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.requiredSize
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.Gif
+import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.runtime.Composable
@@ -271,6 +274,34 @@ class TrainingScreenshotTest {
             }
         }
 
+    /** Stands in for the decoded GIF, which Robolectric cannot render. */
+    @Composable
+    private fun GifPlaceholder(modifier: Modifier) {
+        Box(modifier, contentAlignment = Alignment.Center) {
+            Icon(Icons.Outlined.Gif, contentDescription = null, modifier = Modifier.requiredSize(64.dp))
+        }
+    }
+
+    @Test
+    fun strengthSheetWithGif() =
+        capture("sheet-strength-gif", 1000) {
+            Sheet {
+                val exercise = exercises[0].copy(mediaPath = "rows.gif")
+                val last = entries.first { it.exerciseId == exercise.id }
+                WorkoutEntrySheetContent(
+                    exercise = exercise,
+                    initialDraft = newWorkoutEntryDraft(exercise, today, last),
+                    today = today,
+                    nowMinuteOfDay = 600,
+                    lastEntry = last,
+                    bodyWeightKg = 82.4,
+                    onSave = { _, _ -> },
+                    onCancel = {},
+                    gif = { _, _, modifier -> GifPlaceholder(modifier) },
+                )
+            }
+        }
+
     @Test
     fun secondsSheet() =
         capture("sheet-seconds", 640) {
@@ -332,6 +363,18 @@ class TrainingScreenshotTest {
                 latestWeightKg = 82.4,
                 onUpdate = {},
                 onArchive = {},
+            )
+        }
+
+    @Test
+    fun strengthEditorWithGif() =
+        capture("editor-strength-gif", 1000) {
+            WorkoutExerciseEditorContent(
+                form = exercises[0].copy(mediaPath = "rows.gif").toForm(),
+                latestWeightKg = 82.4,
+                onUpdate = {},
+                onArchive = {},
+                gifPreview = { _, modifier -> GifPlaceholder(modifier) },
             )
         }
 

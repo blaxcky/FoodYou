@@ -186,7 +186,7 @@ abstract class FoodYouDatabase :
     abstract val workoutDao: WorkoutDao
 
     companion object {
-        const val VERSION = 57
+        const val VERSION = 58
 
         private val migrations: List<Migration> =
             listOf(
@@ -229,6 +229,7 @@ abstract class FoodYouDatabase :
                 ProductPreferredMealMigration,
                 FddbHtmlEntityCleanupMigration,
                 WorkoutMigration,
+                WorkoutMediaMigration,
             )
 
         fun Builder<FoodYouDatabase>.buildDatabase(
@@ -755,5 +756,12 @@ internal object WorkoutMigration : Migration(56, 57) {
         connection.execSQL(
             "CREATE TABLE IF NOT EXISTS `WorkoutMilestone` (`id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, `title` TEXT NOT NULL, `description` TEXT NOT NULL, `achieved` INTEGER NOT NULL, `sortOrder` INTEGER NOT NULL)"
         )
+    }
+}
+
+/** Lets every workout exercise carry one demonstration GIF. */
+internal object WorkoutMediaMigration : Migration(57, 58) {
+    override fun migrate(connection: SQLiteConnection) {
+        connection.execSQL("ALTER TABLE `WorkoutExercise` ADD COLUMN `mediaPath` TEXT")
     }
 }

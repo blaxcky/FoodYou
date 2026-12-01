@@ -1,6 +1,8 @@
 package com.maksimowiczm.foodyou.app.ui.workout
 
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
@@ -42,9 +44,11 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
@@ -81,6 +85,8 @@ internal fun WorkoutEntrySheetContent(
     onSave: (draft: WorkoutEntryDraft, another: Boolean) -> Unit,
     onCancel: () -> Unit,
     modifier: Modifier = Modifier,
+    gif: @Composable (mediaPath: String, contentDescription: String, modifier: Modifier) -> Unit =
+        { path, description, gifModifier -> WorkoutExerciseGif(path, description, gifModifier) },
 ) {
     var draft by remember(initialDraft) { mutableStateOf(initialDraft) }
     val isNew = initialDraft.entryId == null
@@ -103,6 +109,28 @@ internal fun WorkoutEntrySheetContent(
                     style = MaterialTheme.typography.bodyMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
+            }
+        }
+
+        exercise.mediaPath?.let { mediaPath ->
+            var showGif by rememberSaveable(exercise.id.value) { mutableStateOf(true) }
+            Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                if (showGif) {
+                    gif(
+                        mediaPath,
+                        stringResource(Res.string.workout_gif_content_description, exercise.name),
+                        Modifier.fillMaxWidth()
+                            .height(200.dp)
+                            .clip(MaterialTheme.shapes.large)
+                            .background(MaterialTheme.colorScheme.surfaceContainerHigh),
+                    )
+                }
+                TextButton(
+                    onClick = { showGif = !showGif },
+                    modifier = Modifier.align(Alignment.End).heightIn(min = 48.dp),
+                ) {
+                    Text(stringResource(if (showGif) Res.string.workout_gif_hide else Res.string.workout_gif_show))
+                }
             }
         }
 

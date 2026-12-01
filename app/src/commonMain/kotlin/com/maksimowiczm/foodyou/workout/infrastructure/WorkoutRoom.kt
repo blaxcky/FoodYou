@@ -31,6 +31,8 @@ data class WorkoutExerciseEntity(
     val excludeSteps: Boolean,
     val archived: Boolean,
     val createdEpochSeconds: Long,
+    /** File name of the demonstration GIF inside the workout media directory. */
+    val mediaPath: String? = null,
 )
 
 @Entity(

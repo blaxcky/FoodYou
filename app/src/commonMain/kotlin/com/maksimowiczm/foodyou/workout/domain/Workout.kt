@@ -48,6 +48,8 @@ data class WorkoutExercise(
     val askDistance: Boolean = false,
     val excludeSteps: Boolean = true,
     val archived: Boolean = false,
+    /** Demonstration GIF, as a file name inside the app's workout media directory. */
+    val mediaPath: String? = null,
     val createdAt: Instant,
 )
 
