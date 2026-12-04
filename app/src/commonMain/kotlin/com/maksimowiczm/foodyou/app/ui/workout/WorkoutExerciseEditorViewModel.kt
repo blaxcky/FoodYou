@@ -5,13 +5,16 @@ import androidx.lifecycle.viewModelScope
 import com.maksimowiczm.foodyou.common.domain.date.DateProvider
 import com.maksimowiczm.foodyou.weight.domain.repository.WeightRepository
 import com.maksimowiczm.foodyou.workout.domain.CardioConversion
+import com.maksimowiczm.foodyou.workout.domain.MAX_WORKOUT_MEDIA
 import com.maksimowiczm.foodyou.workout.domain.StrengthKcalMode
 import com.maksimowiczm.foodyou.workout.domain.StrengthMeasure
 import com.maksimowiczm.foodyou.workout.domain.WorkoutExercise
 import com.maksimowiczm.foodyou.workout.domain.WorkoutExerciseId
 import com.maksimowiczm.foodyou.workout.domain.WorkoutKind
+import com.maksimowiczm.foodyou.workout.domain.WorkoutMediaImport
 import com.maksimowiczm.foodyou.workout.domain.WorkoutMediaStorage
 import com.maksimowiczm.foodyou.workout.domain.WorkoutRepository
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
@@ -40,7 +43,7 @@ internal data class WorkoutExerciseForm(
     val askDistance: Boolean = false,
     val excludeSteps: Boolean = true,
     val archived: Boolean = false,
-    val mediaPath: String? = null,
+    val media: List<String> = emptyList(),
     val isLoading: Boolean = false,
     val isSaving: Boolean = false,
 ) {
@@ -58,6 +61,19 @@ internal data class WorkoutExerciseForm(
                             cardioDiscountPercent.parseDecimal().let { it != null && it in 0.0..100.0 })
             }
         }
+
+    val canAddMedia: Boolean
+        get() = media.size < MAX_WORKOUT_MEDIA
+}
+
+/** Progress of loading a GIF or video from a link in the editor. */
+internal sealed interface LinkDownloadState {
+    data object Idle : LinkDownloadState
+
+    data object Loading : LinkDownloadState
+
+    /** The last attempt failed with [reason]; never [WorkoutMediaImport.Success]. */
+    data class Error(val reason: WorkoutMediaImport) : LinkDownloadState
 }
 
 /** Parses "1,5" or "1.5"; infinite or NaN values count as invalid. */
@@ -84,8 +100,12 @@ internal class WorkoutExerciseEditorViewModel(
 
     private var loadedId: Long? = -1
 
-    /** GIFs picked in this editor that are not saved yet; deleted when they are dropped. */
+    /** Media added in this editor that are not saved yet; deleted when they are dropped. */
     private val unsavedMedia = mutableSetOf<String>()
+
+    private val mutableLinkState = MutableStateFlow<LinkDownloadState>(LinkDownloadState.Idle)
+    val linkState: StateFlow<LinkDownloadState> = mutableLinkState.asStateFlow()
+    private var downloadJob: Job? = null
 
     fun load(id: Long?, kind: WorkoutKind?) {
         if (loadedId == id) return
@@ -105,13 +125,50 @@ internal class WorkoutExerciseEditorViewModel(
         mutableForm.value = mutableForm.value.transform()
     }
 
-    /** Sets or removes the GIF; a picked but unsaved GIF it replaces is deleted right away. */
-    fun setMedia(mediaPath: String?) {
-        val previous = mutableForm.value.mediaPath
-        if (previous == mediaPath) return
-        if (previous != null && unsavedMedia.remove(previous)) mediaStorage.delete(previous)
-        if (mediaPath != null) unsavedMedia += mediaPath
-        mutableForm.value = mutableForm.value.copy(mediaPath = mediaPath)
+    /**
+     * Appends the freshly imported file [mediaPath]. When the exercise already has
+     * [MAX_WORKOUT_MEDIA] media the file is not kept and is deleted right away.
+     */
+    fun addMedia(mediaPath: String) {
+        val form = mutableForm.value
+        if (mediaPath in form.media) return
+        if (!form.canAddMedia) {
+            mediaStorage.delete(mediaPath)
+            return
+        }
+        unsavedMedia += mediaPath
+        mutableForm.value = form.copy(media = form.media + mediaPath)
+    }
+
+    /** Removes [mediaPath]; a file added in this editor and not saved yet is deleted right away. */
+    fun removeMedia(mediaPath: String) {
+        val form = mutableForm.value
+        if (mediaPath !in form.media) return
+        if (unsavedMedia.remove(mediaPath)) mediaStorage.delete(mediaPath)
+        mutableForm.value = form.copy(media = form.media - mediaPath)
+    }
+
+    /** Downloads the GIF or video at [url] and appends it; failures land in [linkState]. */
+    fun downloadFromLink(url: String) {
+        if (mutableLinkState.value == LinkDownloadState.Loading) return
+        mutableLinkState.value = LinkDownloadState.Loading
+        downloadJob =
+            viewModelScope.launch {
+                when (val result = mediaStorage.download(url)) {
+                    is WorkoutMediaImport.Success -> {
+                        addMedia(result.mediaPath)
+                        mutableLinkState.value = LinkDownloadState.Idle
+                    }
+                    else -> mutableLinkState.value = LinkDownloadState.Error(result)
+                }
+            }
+    }
+
+    /** Stops a running download, or clears the last error. */
+    fun cancelDownload() {
+        downloadJob?.cancel()
+        downloadJob = null
+        mutableLinkState.value = LinkDownloadState.Idle
     }
 
     fun save(onDone: () -> Unit) {
@@ -124,9 +181,8 @@ internal class WorkoutExerciseEditorViewModel(
             val exercise = form.toExercise(existing?.createdAt ?: dateProvider.nowInstant())
             if (existing == null) repository.createExercise(exercise)
             else repository.updateExercise(exercise.copy(kind = existing.kind))
-            exercise.mediaPath?.let(unsavedMedia::remove)
-            val replaced = existing?.mediaPath
-            if (replaced != null && replaced != exercise.mediaPath) mediaStorage.delete(replaced)
+            unsavedMedia.removeAll(exercise.media.toSet())
+            existing?.media.orEmpty().filterNot(exercise.media::contains).forEach(mediaStorage::delete)
             onDone()
         }
     }
@@ -164,7 +220,7 @@ internal fun WorkoutExercise.toForm(): WorkoutExerciseForm =
         askDistance = askDistance,
         excludeSteps = excludeSteps,
         archived = archived,
-        mediaPath = mediaPath,
+        media = media,
     )
 
 internal fun WorkoutExerciseForm.toExercise(createdAt: kotlin.time.Instant): WorkoutExercise =
@@ -186,6 +242,6 @@ internal fun WorkoutExerciseForm.toExercise(createdAt: kotlin.time.Instant): Wor
         askDistance = askDistance,
         excludeSteps = excludeSteps,
         archived = archived,
-        mediaPath = mediaPath,
+        media = media.take(MAX_WORKOUT_MEDIA),
         createdAt = createdAt,
     )

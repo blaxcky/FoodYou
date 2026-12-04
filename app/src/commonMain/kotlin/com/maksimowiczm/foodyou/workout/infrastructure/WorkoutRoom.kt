@@ -31,7 +31,10 @@ data class WorkoutExerciseEntity(
     val excludeSteps: Boolean,
     val archived: Boolean,
     val createdEpochSeconds: Long,
-    /** File name of the demonstration GIF inside the workout media directory. */
+    /**
+     * File names of the demonstration GIFs or videos inside the workout media directory, one per
+     * line. Older rows hold a single name, which reads as a list of one.
+     */
     val mediaPath: String? = null,
 )
 

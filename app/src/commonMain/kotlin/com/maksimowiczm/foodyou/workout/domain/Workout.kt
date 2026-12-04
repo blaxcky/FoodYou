@@ -29,6 +29,9 @@ enum class CardioConversion {
     Factor,
 }
 
+/** Most demonstration GIFs or videos one exercise can carry. */
+const val MAX_WORKOUT_MEDIA = 3
+
 data class WorkoutExercise(
     val id: WorkoutExerciseId,
     val name: String,
@@ -48,8 +51,11 @@ data class WorkoutExercise(
     val askDistance: Boolean = false,
     val excludeSteps: Boolean = true,
     val archived: Boolean = false,
-    /** Demonstration GIF, as a file name inside the app's workout media directory. */
-    val mediaPath: String? = null,
+    /**
+     * Demonstration GIFs or videos, in display order, as file names inside the app's workout
+     * media directory; at most [MAX_WORKOUT_MEDIA].
+     */
+    val media: List<String> = emptyList(),
     val createdAt: Instant,
 )
 

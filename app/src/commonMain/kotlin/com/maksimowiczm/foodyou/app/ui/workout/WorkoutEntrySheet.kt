@@ -1,6 +1,14 @@
 package com.maksimowiczm.foodyou.app.ui.workout
 
 import androidx.compose.foundation.background
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.pager.rememberPagerState
+import androidx.compose.foundation.pager.HorizontalPager
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.Column
@@ -85,8 +93,8 @@ internal fun WorkoutEntrySheetContent(
     onSave: (draft: WorkoutEntryDraft, another: Boolean) -> Unit,
     onCancel: () -> Unit,
     modifier: Modifier = Modifier,
-    gif: @Composable (mediaPath: String, contentDescription: String, modifier: Modifier) -> Unit =
-        { path, description, gifModifier -> WorkoutExerciseGif(path, description, gifModifier) },
+    media: @Composable (mediaPath: String, contentDescription: String, modifier: Modifier) -> Unit =
+        { path, description, mediaModifier -> WorkoutExerciseMedia(path, description, mediaModifier) },
 ) {
     var draft by remember(initialDraft) { mutableStateOf(initialDraft) }
     val isNew = initialDraft.entryId == null
@@ -112,26 +120,8 @@ internal fun WorkoutEntrySheetContent(
             }
         }
 
-        exercise.mediaPath?.let { mediaPath ->
-            var showGif by rememberSaveable(exercise.id.value) { mutableStateOf(true) }
-            Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                if (showGif) {
-                    gif(
-                        mediaPath,
-                        stringResource(Res.string.workout_gif_content_description, exercise.name),
-                        Modifier.fillMaxWidth()
-                            .height(200.dp)
-                            .clip(MaterialTheme.shapes.large)
-                            .background(MaterialTheme.colorScheme.surfaceContainerHigh),
-                    )
-                }
-                TextButton(
-                    onClick = { showGif = !showGif },
-                    modifier = Modifier.align(Alignment.End).heightIn(min = 48.dp),
-                ) {
-                    Text(stringResource(if (showGif) Res.string.workout_gif_hide else Res.string.workout_gif_show))
-                }
-            }
+        if (exercise.media.isNotEmpty()) {
+            EntryMedia(exercise = exercise, media = media)
         }
 
         WhenButton(
@@ -680,4 +670,72 @@ internal class PastAndTodayDates(today: LocalDate) : SelectableDates {
     override fun isSelectableDate(utcTimeMillis: Long): Boolean = utcTimeMillis <= lastMillis
 
     override fun isSelectableYear(year: Int): Boolean = true
+}
+
+/**
+ * The exercise's GIFs and videos above the entry form, one at a time with swiping between them,
+ * and a toggle that hides them all.
+ */
+@Composable
+private fun EntryMedia(
+    exercise: WorkoutExercise,
+    media: @Composable (mediaPath: String, contentDescription: String, modifier: Modifier) -> Unit,
+) {
+    var show by rememberSaveable(exercise.id.value) { mutableStateOf(true) }
+    val items = exercise.media
+    val pagerState = rememberPagerState(pageCount = { items.size })
+    val description = stringResource(Res.string.workout_media_content_description, exercise.name)
+    val frame =
+        Modifier.fillMaxWidth()
+            .height(200.dp)
+            .clip(MaterialTheme.shapes.large)
+            .background(MaterialTheme.colorScheme.surfaceContainerHigh)
+    Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+        if (show) {
+            if (items.size == 1) {
+                media(items.single(), description, frame)
+            } else {
+                HorizontalPager(
+                    state = pagerState,
+                    beyondViewportPageCount = 0,
+                    pageSpacing = 8.dp,
+                    modifier = Modifier.fillMaxWidth(),
+                ) { page ->
+                    // Only the settled page plays, so two videos never decode at the same time.
+                    Box(frame) {
+                        if (page == pagerState.settledPage) {
+                            media(items[page], description, Modifier.fillMaxSize())
+                        }
+                    }
+                }
+            }
+        }
+        Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth()) {
+            if (show && items.size > 1) {
+                val pageLabel =
+                    stringResource(Res.string.workout_media_page, pagerState.currentPage + 1, items.size)
+                Row(
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    modifier = Modifier.padding(start = 4.dp).semantics(mergeDescendants = true) {
+                        contentDescription = pageLabel
+                    },
+                ) {
+                    items.indices.forEach { index ->
+                        Box(
+                            Modifier.size(8.dp)
+                                .clip(CircleShape)
+                                .background(
+                                    if (index == pagerState.currentPage) MaterialTheme.colorScheme.primary
+                                    else MaterialTheme.colorScheme.outlineVariant
+                                )
+                        )
+                    }
+                }
+            }
+            Spacer(Modifier.weight(1f))
+            TextButton(onClick = { show = !show }, modifier = Modifier.heightIn(min = 48.dp)) {
+                Text(stringResource(if (show) Res.string.workout_media_hide else Res.string.workout_media_show))
+            }
+        }
+    }
 }

@@ -6,6 +6,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.requiredSize
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Gif
+import androidx.compose.material.icons.outlined.Movie
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
@@ -274,11 +275,15 @@ class TrainingScreenshotTest {
             }
         }
 
-    /** Stands in for the decoded GIF, which Robolectric cannot render. */
+    /** Stands in for the decoded GIF or video, which Robolectric cannot render. */
     @Composable
-    private fun GifPlaceholder(modifier: Modifier) {
+    private fun MediaPlaceholder(mediaPath: String, modifier: Modifier) {
         Box(modifier, contentAlignment = Alignment.Center) {
-            Icon(Icons.Outlined.Gif, contentDescription = null, modifier = Modifier.requiredSize(64.dp))
+            Icon(
+                if (mediaPath.endsWith(".gif")) Icons.Outlined.Gif else Icons.Outlined.Movie,
+                contentDescription = null,
+                modifier = Modifier.requiredSize(64.dp),
+            )
         }
     }
 
@@ -286,7 +291,7 @@ class TrainingScreenshotTest {
     fun strengthSheetWithGif() =
         capture("sheet-strength-gif", 1000) {
             Sheet {
-                val exercise = exercises[0].copy(mediaPath = "rows.gif")
+                val exercise = exercises[0].copy(media = listOf("rows.gif"))
                 val last = entries.first { it.exerciseId == exercise.id }
                 WorkoutEntrySheetContent(
                     exercise = exercise,
@@ -297,7 +302,27 @@ class TrainingScreenshotTest {
                     bodyWeightKg = 82.4,
                     onSave = { _, _ -> },
                     onCancel = {},
-                    gif = { _, _, modifier -> GifPlaceholder(modifier) },
+                    media = { path, _, modifier -> MediaPlaceholder(path, modifier) },
+                )
+            }
+        }
+
+    @Test
+    fun strengthSheetWithTwoMedia() =
+        capture("sheet-strength-two-media", 1000) {
+            Sheet {
+                val exercise = exercises[0].copy(media = listOf("rows.gif", "rows-side.mp4"))
+                val last = entries.first { it.exerciseId == exercise.id }
+                WorkoutEntrySheetContent(
+                    exercise = exercise,
+                    initialDraft = newWorkoutEntryDraft(exercise, today, last),
+                    today = today,
+                    nowMinuteOfDay = 600,
+                    lastEntry = last,
+                    bodyWeightKg = 82.4,
+                    onSave = { _, _ -> },
+                    onCancel = {},
+                    media = { path, _, modifier -> MediaPlaceholder(path, modifier) },
                 )
             }
         }
@@ -370,11 +395,23 @@ class TrainingScreenshotTest {
     fun strengthEditorWithGif() =
         capture("editor-strength-gif", 1000) {
             WorkoutExerciseEditorContent(
-                form = exercises[0].copy(mediaPath = "rows.gif").toForm(),
+                form = exercises[0].copy(media = listOf("rows.gif")).toForm(),
                 latestWeightKg = 82.4,
                 onUpdate = {},
                 onArchive = {},
-                gifPreview = { _, modifier -> GifPlaceholder(modifier) },
+                mediaPreview = { path, modifier -> MediaPlaceholder(path, modifier) },
+            )
+        }
+
+    @Test
+    fun strengthEditorWithTwoMedia() =
+        capture("editor-strength-two-media", 1400) {
+            WorkoutExerciseEditorContent(
+                form = exercises[0].copy(media = listOf("rows.gif", "rows-side.mp4")).toForm(),
+                latestWeightKg = 82.4,
+                onUpdate = {},
+                onArchive = {},
+                mediaPreview = { path, modifier -> MediaPlaceholder(path, modifier) },
             )
         }
 

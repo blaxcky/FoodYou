@@ -1,19 +1,12 @@
 package com.maksimowiczm.foodyou.app.ui.workout
 
-import androidx.compose.foundation.background
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.imePadding
-import androidx.compose.foundation.layout.size
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.outlined.Gif
-import androidx.compose.material3.ButtonDefaults
-import androidx.compose.material3.Icon
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.runtime.rememberCoroutineScope
-import androidx.compose.ui.draw.clip
+import com.maksimowiczm.foodyou.workout.domain.WorkoutMediaKind
 import kotlinx.coroutines.launch
+import org.jetbrains.compose.resources.getString
 import androidx.compose.foundation.layout.consumeWindowInsets
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.toggleable
@@ -52,6 +45,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -87,12 +81,29 @@ fun WorkoutExerciseEditorScreen(
     val weight by viewModel.latestWeightKg.collectAsStateWithLifecycle()
     val snackbar = remember { SnackbarHostState() }
     val scope = rememberCoroutineScope()
-    val importFailed = stringResource(Res.string.workout_gif_import_failed)
-    val pickGif =
-        rememberPickWorkoutGif(
-            onPicked = viewModel::setMedia,
-            onError = { scope.launch { snackbar.showSnackbar(importFailed) } },
+    val linkState by viewModel.linkState.collectAsStateWithLifecycle()
+    var showLinkDialog by rememberSaveable { mutableStateOf(false) }
+    val pickMedia =
+        rememberPickWorkoutMedia(
+            onPicked = viewModel::addMedia,
+            onError = { reason -> scope.launch { snackbar.showSnackbar(getString(reason.pickErrorText())) } },
         )
+    // A finished download returns the state to idle while the dialog is open; close it then.
+    var linkWasLoading by remember { mutableStateOf(false) }
+    LaunchedEffect(linkState) {
+        if (linkWasLoading && linkState == LinkDownloadState.Idle) showLinkDialog = false
+        linkWasLoading = linkState == LinkDownloadState.Loading
+    }
+    if (showLinkDialog) {
+        WorkoutMediaLinkDialog(
+            state = linkState,
+            onLoad = viewModel::downloadFromLink,
+            onDismiss = {
+                viewModel.cancelDownload()
+                showLinkDialog = false
+            },
+        )
+    }
 
     Scaffold(
         modifier = modifier,
@@ -127,8 +138,12 @@ fun WorkoutExerciseEditorScreen(
             onUpdate = viewModel::update,
             onArchive = { viewModel.setArchived(true, onBack) },
             onRestore = { viewModel.setArchived(false, onBack) },
-            onPickGif = pickGif,
-            onRemoveGif = { viewModel.setMedia(null) },
+            onPickMedia = pickMedia,
+            onAddLink = {
+                viewModel.cancelDownload()
+                showLinkDialog = true
+            },
+            onRemoveMedia = viewModel::removeMedia,
             modifier = Modifier.fillMaxSize().padding(padding).consumeWindowInsets(padding).imePadding(),
         )
     }
@@ -143,10 +158,11 @@ internal fun WorkoutExerciseEditorContent(
     onArchive: () -> Unit,
     modifier: Modifier = Modifier,
     onRestore: () -> Unit = {},
-    onPickGif: () -> Unit = {},
-    onRemoveGif: () -> Unit = {},
-    gifPreview: @Composable (mediaPath: String, modifier: Modifier) -> Unit = { path, previewModifier ->
-        WorkoutExerciseGif(path, contentDescription = null, modifier = previewModifier)
+    onPickMedia: (WorkoutMediaKind) -> Unit = {},
+    onAddLink: () -> Unit = {},
+    onRemoveMedia: (String) -> Unit = {},
+    mediaPreview: @Composable (mediaPath: String, modifier: Modifier) -> Unit = { path, previewModifier ->
+        WorkoutExerciseMedia(path, contentDescription = null, modifier = previewModifier)
     },
 ) {
     val separator = decimalSeparator()
@@ -244,35 +260,15 @@ internal fun WorkoutExerciseEditorContent(
         }
 
         EditorCard {
-            FieldLabel(stringResource(Res.string.workout_gif_title))
-            val mediaPath = form.mediaPath
-            if (mediaPath == null) {
-                Text(
-                    stringResource(Res.string.workout_gif_hint),
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-                OutlinedButton(onClick = onPickGif, modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)) {
-                    Icon(Icons.Outlined.Gif, contentDescription = null, modifier = Modifier.size(ButtonDefaults.IconSize))
-                    Text(stringResource(Res.string.workout_gif_pick), modifier = Modifier.padding(start = 8.dp))
-                }
-            } else {
-                gifPreview(
-                    mediaPath,
-                    Modifier.fillMaxWidth()
-                        .height(180.dp)
-                        .clip(MaterialTheme.shapes.large)
-                        .background(MaterialTheme.colorScheme.surfaceContainerHigh),
-                )
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    OutlinedButton(onClick = onPickGif, modifier = Modifier.weight(1f).heightIn(min = 48.dp)) {
-                        Text(stringResource(Res.string.workout_gif_replace))
-                    }
-                    TextButton(onClick = onRemoveGif, modifier = Modifier.weight(1f).heightIn(min = 48.dp)) {
-                        Text(stringResource(Res.string.workout_gif_remove), color = MaterialTheme.colorScheme.error)
-                    }
-                }
-            }
+            FieldLabel(stringResource(Res.string.workout_media_title))
+            WorkoutMediaEditor(
+                media = form.media,
+                canAdd = form.canAddMedia,
+                onPick = onPickMedia,
+                onAddLink = onAddLink,
+                onRemove = onRemoveMedia,
+                preview = mediaPreview,
+            )
         }
 
         if (form.kind == WorkoutKind.Strength) {

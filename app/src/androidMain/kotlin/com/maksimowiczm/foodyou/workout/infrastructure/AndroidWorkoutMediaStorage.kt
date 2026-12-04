@@ -1,10 +1,25 @@
 package com.maksimowiczm.foodyou.workout.infrastructure
 
 import android.content.Context
+import android.media.MediaMetadataRetriever
 import android.net.Uri
+import com.maksimowiczm.foodyou.workout.domain.MAX_WORKOUT_MEDIA_BYTES
+import com.maksimowiczm.foodyou.workout.domain.WORKOUT_MEDIA_HEADER_SIZE
+import com.maksimowiczm.foodyou.workout.domain.WorkoutMediaImport
 import com.maksimowiczm.foodyou.workout.domain.WorkoutMediaStorage
+import com.maksimowiczm.foodyou.workout.domain.detectWorkoutMediaExtension
+import com.maksimowiczm.foodyou.workout.domain.normalizeWorkoutMediaLink
+import io.ktor.client.HttpClient
+import io.ktor.client.engine.okhttp.OkHttp
+import io.ktor.client.plugins.HttpTimeout
+import io.ktor.client.request.prepareGet
+import io.ktor.client.statement.bodyAsChannel
+import io.ktor.http.isSuccess
+import io.ktor.utils.io.jvm.javaio.toInputStream
 import java.io.File
 import java.io.IOException
+import java.io.InputStream
+import kotlin.coroutines.cancellation.CancellationException
 import kotlin.uuid.ExperimentalUuidApi
 import kotlin.uuid.Uuid
 import kotlinx.coroutines.Dispatchers
@@ -15,18 +30,42 @@ import org.koin.core.module.Module
 import org.koin.dsl.bind
 
 internal actual fun Module.workoutMediaStorageModule() {
-    factory { AndroidWorkoutMediaStorage(androidContext()) }.bind<WorkoutMediaStorage>()
+    single { AndroidWorkoutMediaStorage(androidContext()) }.bind<WorkoutMediaStorage>()
 }
 
 private class AndroidWorkoutMediaStorage(private val context: Context) : WorkoutMediaStorage {
+    // Dedicated client: no logging, no shared authentication, only plain file downloads.
+    private val client by lazy {
+        HttpClient(OkHttp) {
+            install(HttpTimeout) {
+                connectTimeoutMillis = 15_000
+                socketTimeoutMillis = 30_000
+            }
+        }
+    }
+
     override fun delete(mediaPath: String) {
         workoutMediaFile(context, mediaPath)?.delete()
+    }
+
+    override suspend fun download(url: String): WorkoutMediaImport {
+        val link = normalizeWorkoutMediaLink(url) ?: return WorkoutMediaImport.InvalidLink
+        return try {
+            client.prepareGet(link).execute { response ->
+                if (!response.status.isSuccess()) return@execute WorkoutMediaImport.Failed
+                // The response closes when this block returns, so import while it is still open.
+                importWorkoutMedia(context, response.bodyAsChannel().toInputStream())
+            }
+        } catch (cancellation: CancellationException) {
+            throw cancellation
+        } catch (_: Exception) {
+            // Ktor and OkHttp throw more than IOException for broken hosts and links.
+            WorkoutMediaImport.Failed
+        }
     }
 }
 
 internal const val WORKOUT_MEDIA_DIRECTORY = "workout-exercise-media"
-
-private const val MAX_GIF_BYTES = 20L * 1024 * 1024
 
 /** Resolves [mediaPath] inside the media directory; names that try to leave it resolve to null. */
 internal fun workoutMediaFile(context: Context, mediaPath: String): File? {
@@ -34,51 +73,76 @@ internal fun workoutMediaFile(context: Context, mediaPath: String): File? {
     return context.filesDir.resolve(WORKOUT_MEDIA_DIRECTORY).resolve(mediaPath)
 }
 
-/**
- * Copies the GIF behind [uri] into the media directory and returns its new file name, or null
- * when it is not a GIF, is larger than 20 MB, or cannot be read.
- */
-@OptIn(ExperimentalUuidApi::class)
-internal suspend fun importWorkoutGif(context: Context, uri: Uri): String? =
+/** Copies the GIF or video behind [uri] into the media directory. */
+internal suspend fun importWorkoutMedia(context: Context, uri: Uri): WorkoutMediaImport =
     withContext(Dispatchers.IO) {
-        val directory = context.filesDir.resolve(WORKOUT_MEDIA_DIRECTORY)
-        val name = "${Uuid.random()}.gif"
-        val target = directory.resolve(name)
-        var complete = false
         try {
-            directory.mkdirs()
-            val input = context.contentResolver.openInputStream(uri) ?: return@withContext null
-            input.use { stream ->
-                val header = ByteArray(6)
-                if (stream.readNBytesCompat(header) != header.size || !header.isGifHeader()) {
-                    return@withContext null
-                }
-                target.outputStream().use { output ->
-                    output.write(header)
-                    var total = header.size.toLong()
-                    val buffer = ByteArray(DEFAULT_BUFFER_SIZE)
-                    while (true) {
-                        ensureActive()
-                        val read = stream.read(buffer)
-                        if (read < 0) break
-                        total += read
-                        if (total > MAX_GIF_BYTES) return@withContext null
-                        output.write(buffer, 0, read)
-                    }
-                }
-            }
-            complete = true
-            name
+            val input = context.contentResolver.openInputStream(uri) ?: return@withContext WorkoutMediaImport.Failed
+            input.use { importWorkoutMedia(context, it) }
         } catch (_: IOException) {
-            null
+            WorkoutMediaImport.Failed
         } catch (_: SecurityException) {
-            null
-        } finally {
-            if (!complete) target.delete()
+            WorkoutMediaImport.Failed
         }
     }
 
-private fun java.io.InputStream.readNBytesCompat(buffer: ByteArray): Int {
+/**
+ * Copies the GIF or video read from the open [input] into the media directory under a new file
+ * name. Only GIFs, MP4/MOV/3GP and WebM files up to [MAX_WORKOUT_MEDIA_BYTES] are kept; a video
+ * must also contain a picture track. The caller closes [input].
+ */
+@OptIn(ExperimentalUuidApi::class)
+internal suspend fun importWorkoutMedia(context: Context, input: InputStream): WorkoutMediaImport =
+    withContext(Dispatchers.IO) {
+        val directory = context.filesDir.resolve(WORKOUT_MEDIA_DIRECTORY)
+        var target: File? = null
+        var complete = false
+        try {
+            val header = ByteArray(WORKOUT_MEDIA_HEADER_SIZE)
+            val headerSize = input.readNBytesCompat(header)
+            val extension =
+                detectWorkoutMediaExtension(header.copyOf(headerSize))
+                    ?: return@withContext WorkoutMediaImport.NotMedia
+            directory.mkdirs()
+            val file = directory.resolve("${Uuid.random()}.$extension").also { target = it }
+            file.outputStream().use { output ->
+                output.write(header, 0, headerSize)
+                var total = headerSize.toLong()
+                val buffer = ByteArray(DEFAULT_BUFFER_SIZE)
+                while (true) {
+                    ensureActive()
+                    val read = input.read(buffer)
+                    if (read < 0) break
+                    total += read
+                    if (total > MAX_WORKOUT_MEDIA_BYTES) return@withContext WorkoutMediaImport.TooLarge
+                    output.write(buffer, 0, read)
+                }
+            }
+            if (extension != "gif" && !file.hasVideoTrack()) return@withContext WorkoutMediaImport.NotMedia
+            complete = true
+            WorkoutMediaImport.Success(file.name)
+        } catch (_: IOException) {
+            WorkoutMediaImport.Failed
+        } catch (_: SecurityException) {
+            WorkoutMediaImport.Failed
+        } finally {
+            if (!complete) target?.delete()
+        }
+    }
+
+private fun File.hasVideoTrack(): Boolean {
+    val retriever = MediaMetadataRetriever()
+    return try {
+        retriever.setDataSource(path)
+        retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_HAS_VIDEO) == "yes"
+    } catch (_: RuntimeException) {
+        false
+    } finally {
+        runCatching { retriever.release() }
+    }
+}
+
+private fun InputStream.readNBytesCompat(buffer: ByteArray): Int {
     var offset = 0
     while (offset < buffer.size) {
         val read = read(buffer, offset, buffer.size - offset)
@@ -87,7 +151,3 @@ private fun java.io.InputStream.readNBytesCompat(buffer: ByteArray): Int {
     }
     return offset
 }
-
-/** `GIF87a` or `GIF89a`. */
-private fun ByteArray.isGifHeader(): Boolean =
-    String(this, Charsets.US_ASCII).let { it == "GIF87a" || it == "GIF89a" }
