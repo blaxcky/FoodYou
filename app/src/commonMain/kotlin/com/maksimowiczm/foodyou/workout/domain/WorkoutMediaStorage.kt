@@ -6,10 +6,19 @@ interface WorkoutMediaStorage {
     fun delete(mediaPath: String)
 
     /**
-     * Downloads the GIF or video at [url] into the media directory. Only direct links to the file
-     * work; a link to a web page that shows it yields [WorkoutMediaImport.NotMedia].
+     * Downloads the GIF or video at [url] into the media directory. When [url] leads to a web
+     * page instead, the videos that page shows are downloaded, at most [maxItems] of them.
      */
-    suspend fun download(url: String): WorkoutMediaImport
+    suspend fun download(url: String, maxItems: Int): WorkoutLinkImport
+}
+
+/** Outcome of loading media from a link. */
+sealed interface WorkoutLinkImport {
+    /** Stored under the new file names [mediaPaths], in page order; never empty. */
+    data class Success(val mediaPaths: List<String>) : WorkoutLinkImport
+
+    /** Nothing could be added; [reason] is never [WorkoutMediaImport.Success]. */
+    data class Failure(val reason: WorkoutMediaImport) : WorkoutLinkImport
 }
 
 /** Outcome of copying a GIF or video into the media directory. */
@@ -17,7 +26,7 @@ sealed interface WorkoutMediaImport {
     /** Stored under the new file name [mediaPath]. */
     data class Success(val mediaPath: String) : WorkoutMediaImport
 
-    /** The file is neither a GIF nor a playable video. */
+    /** The file is neither a GIF nor a playable video, or a page shows none. */
     data object NotMedia : WorkoutMediaImport
 
     /** The file is larger than [MAX_WORKOUT_MEDIA_BYTES]. */

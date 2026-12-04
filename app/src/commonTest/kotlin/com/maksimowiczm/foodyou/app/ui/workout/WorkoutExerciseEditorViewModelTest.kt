@@ -10,6 +10,7 @@ import com.maksimowiczm.foodyou.workout.domain.MAX_WORKOUT_MEDIA
 import com.maksimowiczm.foodyou.workout.domain.WorkoutExercise
 import com.maksimowiczm.foodyou.workout.domain.WorkoutExerciseId
 import com.maksimowiczm.foodyou.workout.domain.WorkoutKind
+import com.maksimowiczm.foodyou.workout.domain.WorkoutLinkImport
 import com.maksimowiczm.foodyou.workout.domain.WorkoutMediaImport
 import com.maksimowiczm.foodyou.workout.domain.WorkoutMediaStorage
 import kotlin.test.Test
@@ -45,10 +46,19 @@ class WorkoutExerciseEditorViewModelTest {
     @Test
     fun linkDownloadAppendsTheMedium() = runViewModelTest {
         val vm = editor(saved.id.value)
-        storage.nextDownload.complete(WorkoutMediaImport.Success("new.mp4"))
+        storage.nextDownload.complete(WorkoutLinkImport.Success(listOf("new.mp4")))
         vm.downloadFromLink("https://example.com/new.mp4")
         assertEquals(listOf("saved.gif", "new.mp4"), vm.form.value.media)
         assertEquals(LinkDownloadState.Idle, vm.linkState.value)
+    }
+
+    @Test
+    fun pageDownloadAddsEveryVideoThatFits() = runViewModelTest {
+        val vm = editor(saved.id.value)
+        storage.nextDownload.complete(WorkoutLinkImport.Success(listOf("front.mp4", "side.mp4")))
+        vm.downloadFromLink("https://example.com/exercise")
+        assertEquals(MAX_WORKOUT_MEDIA - 1, storage.lastMaxItems)
+        assertEquals(listOf("saved.gif", "front.mp4", "side.mp4"), vm.form.value.media)
     }
 
     @Test
@@ -56,7 +66,7 @@ class WorkoutExerciseEditorViewModelTest {
         val vm = editor(saved.id.value)
         vm.downloadFromLink("https://example.com/page")
         assertEquals(LinkDownloadState.Loading, vm.linkState.value)
-        storage.nextDownload.complete(WorkoutMediaImport.NotMedia)
+        storage.nextDownload.complete(WorkoutLinkImport.Failure(WorkoutMediaImport.NotMedia))
         assertEquals(LinkDownloadState.Error(WorkoutMediaImport.NotMedia), vm.linkState.value)
         assertEquals(listOf("saved.gif"), vm.form.value.media)
         vm.cancelDownload()
@@ -127,13 +137,17 @@ class WorkoutExerciseEditorViewModelTest {
 
     private class FakeMediaStorage : WorkoutMediaStorage {
         val deleted = mutableListOf<String>()
-        val nextDownload = CompletableDeferred<WorkoutMediaImport>()
+        val nextDownload = CompletableDeferred<WorkoutLinkImport>()
+        var lastMaxItems: Int? = null
 
         override fun delete(mediaPath: String) {
             deleted += mediaPath
         }
 
-        override suspend fun download(url: String): WorkoutMediaImport = nextDownload.await()
+        override suspend fun download(url: String, maxItems: Int): WorkoutLinkImport {
+            lastMaxItems = maxItems
+            return nextDownload.await()
+        }
     }
 
     private object FixedDateProvider : DateProvider {

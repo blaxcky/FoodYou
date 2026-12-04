@@ -1098,11 +1098,11 @@
     <string name="workout_media_show">Vorführung zeigen</string>
     <string name="workout_media_content_description">Vorführung: %1$s</string>
     <string name="workout_media_page">%1$d von %2$d</string>
-    <string name="workout_media_link_hint">Füge einen direkten Link zu einer GIF- oder Videodatei ein. Die App speichert eine eigene Kopie, sie geht also auch offline.</string>
+    <string name="workout_media_link_hint">Füge einen Link zu einer GIF- oder Videodatei ein oder zu einer Webseite mit Übungsvideos: Die Videos darauf werden hinzugefügt, so viele noch passen. Die App speichert eigene Kopien, sie gehen also auch offline.</string>
     <string name="workout_media_link_label">Link (https://…)</string>
     <string name="workout_media_link_load">Laden</string>
     <string name="workout_media_error_not_media">Diese Datei ist kein GIF und kein Video.</string>
-    <string name="workout_media_error_link_not_media">Der Link führt nicht direkt zu einer GIF- oder Videodatei. Öffne die Datei selbst und kopiere deren Adresse.</string>
+    <string name="workout_media_error_link_not_media">Unter diesem Link wurde kein GIF und kein Video gefunden. Vielleicht lädt die Seite ihre Videos erst im Browser; öffne dann das Video selbst und kopiere dessen Adresse.</string>
     <string name="workout_media_error_too_large">Die Datei ist größer als 50 MB.</string>
     <string name="workout_media_error_invalid_link">Gib einen Link ein, der mit https:// beginnt.</string>
     <string name="workout_media_error_failed">Diese Datei konnte nicht hinzugefügt werden.</string>

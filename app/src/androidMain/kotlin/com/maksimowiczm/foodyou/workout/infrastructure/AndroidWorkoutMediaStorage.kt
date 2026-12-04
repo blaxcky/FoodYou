@@ -5,6 +5,7 @@ import android.media.MediaMetadataRetriever
 import android.net.Uri
 import com.maksimowiczm.foodyou.workout.domain.MAX_WORKOUT_MEDIA_BYTES
 import com.maksimowiczm.foodyou.workout.domain.WORKOUT_MEDIA_HEADER_SIZE
+import com.maksimowiczm.foodyou.workout.domain.WorkoutLinkImport
 import com.maksimowiczm.foodyou.workout.domain.WorkoutMediaImport
 import com.maksimowiczm.foodyou.workout.domain.WorkoutMediaStorage
 import com.maksimowiczm.foodyou.workout.domain.detectWorkoutMediaExtension
@@ -14,8 +15,12 @@ import io.ktor.client.engine.okhttp.OkHttp
 import io.ktor.client.plugins.HttpTimeout
 import io.ktor.client.request.prepareGet
 import io.ktor.client.statement.bodyAsChannel
+import io.ktor.client.statement.request
+import io.ktor.http.ContentType
+import io.ktor.http.contentType
 import io.ktor.http.isSuccess
 import io.ktor.utils.io.jvm.javaio.toInputStream
+import java.io.BufferedInputStream
 import java.io.File
 import java.io.IOException
 import java.io.InputStream
@@ -48,21 +53,85 @@ private class AndroidWorkoutMediaStorage(private val context: Context) : Workout
         workoutMediaFile(context, mediaPath)?.delete()
     }
 
-    override suspend fun download(url: String): WorkoutMediaImport {
-        val link = normalizeWorkoutMediaLink(url) ?: return WorkoutMediaImport.InvalidLink
-        return try {
+    override suspend fun download(url: String, maxItems: Int): WorkoutLinkImport {
+        val link = normalizeWorkoutMediaLink(url) ?: return WorkoutLinkImport.Failure(WorkoutMediaImport.InvalidLink)
+        return when (val fetched = fetch(link, allowPage = true)) {
+            is Fetched.File ->
+                when (val result = fetched.result) {
+                    is WorkoutMediaImport.Success -> WorkoutLinkImport.Success(listOf(result.mediaPath))
+                    else -> WorkoutLinkImport.Failure(result)
+                }
+            is Fetched.Page -> downloadPageVideos(fetched.videoLinks.take(maxItems.coerceAtLeast(1)))
+        }
+    }
+
+    /** Downloads each video a page showed; the page counts as failed only if none works. */
+    private suspend fun downloadPageVideos(links: List<String>): WorkoutLinkImport {
+        if (links.isEmpty()) return WorkoutLinkImport.Failure(WorkoutMediaImport.NotMedia)
+        val added = mutableListOf<String>()
+        var firstFailure: WorkoutMediaImport? = null
+        for (videoLink in links) {
+            val https = normalizeWorkoutMediaLink(videoLink) ?: continue
+            when (val result = (fetch(https, allowPage = false) as Fetched.File).result) {
+                is WorkoutMediaImport.Success -> added += result.mediaPath
+                else -> if (firstFailure == null) firstFailure = result
+            }
+        }
+        return if (added.isNotEmpty()) WorkoutLinkImport.Success(added)
+        else WorkoutLinkImport.Failure(firstFailure ?: WorkoutMediaImport.NotMedia)
+    }
+
+    private sealed interface Fetched {
+        data class File(val result: WorkoutMediaImport) : Fetched
+
+        data class Page(val videoLinks: List<String>) : Fetched
+    }
+
+    /**
+     * Stores the GIF or video at [link], or, when [allowPage] is set and it is an HTML page,
+     * returns the videos the page shows instead.
+     */
+    private suspend fun fetch(link: String, allowPage: Boolean): Fetched =
+        try {
             client.prepareGet(link).execute { response ->
-                if (!response.status.isSuccess()) return@execute WorkoutMediaImport.Failed
-                // The response closes when this block returns, so import while it is still open.
-                importWorkoutMedia(context, response.bodyAsChannel().toInputStream())
+                if (!response.status.isSuccess()) return@execute Fetched.File(WorkoutMediaImport.Failed)
+                // The response closes when this block returns, so read it while it is still open.
+                withContext(Dispatchers.IO) {
+                    val input = BufferedInputStream(response.bodyAsChannel().toInputStream())
+                    input.mark(WORKOUT_MEDIA_HEADER_SIZE)
+                    val header = ByteArray(WORKOUT_MEDIA_HEADER_SIZE)
+                    val headerSize = input.readNBytesCompat(header)
+                    input.reset()
+                    val isMedia = detectWorkoutMediaExtension(header.copyOf(headerSize)) != null
+                    val isHtml = response.contentType()?.match(ContentType.Text.Html) == true
+                    if (!isMedia && isHtml && allowPage) {
+                        val html = input.readTextCapped(MAX_PAGE_BYTES)
+                        Fetched.Page(extractWorkoutVideoLinks(html, response.request.url.toString()))
+                    } else {
+                        Fetched.File(importWorkoutMedia(context, input))
+                    }
+                }
             }
         } catch (cancellation: CancellationException) {
             throw cancellation
         } catch (_: Exception) {
             // Ktor and OkHttp throw more than IOException for broken hosts and links.
-            WorkoutMediaImport.Failed
+            Fetched.File(WorkoutMediaImport.Failed)
         }
+}
+
+/** Longest part of a web page read when looking for its videos. */
+private const val MAX_PAGE_BYTES = 5 * 1024 * 1024
+
+private fun InputStream.readTextCapped(limit: Int): String {
+    val output = java.io.ByteArrayOutputStream()
+    val buffer = ByteArray(DEFAULT_BUFFER_SIZE)
+    while (output.size() < limit) {
+        val read = read(buffer, 0, minOf(buffer.size, limit - output.size()))
+        if (read < 0) break
+        output.write(buffer, 0, read)
     }
+    return output.toString(Charsets.UTF_8.name())
 }
 
 internal const val WORKOUT_MEDIA_DIRECTORY = "workout-exercise-media"

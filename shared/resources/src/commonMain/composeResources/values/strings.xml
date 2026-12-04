@@ -1224,11 +1224,11 @@
     <string name="workout_media_show">Show demonstration</string>
     <string name="workout_media_content_description">Demonstration of %1$s</string>
     <string name="workout_media_page">%1$d of %2$d</string>
-    <string name="workout_media_link_hint">Paste a direct link to a GIF or video file. The app keeps its own copy, so it also works offline.</string>
+    <string name="workout_media_link_hint">Paste a link to a GIF or video file, or to a web page with exercise videos: the videos on it are added, as many as still fit. The app keeps its own copy, so they also work offline.</string>
     <string name="workout_media_link_label">Link (https://…)</string>
     <string name="workout_media_link_load">Load</string>
     <string name="workout_media_error_not_media">This file is not a GIF or video.</string>
-    <string name="workout_media_error_link_not_media">The link does not lead directly to a GIF or video file. Open the file itself and copy its address.</string>
+    <string name="workout_media_error_link_not_media">No GIF or video was found at this link. The page may load its videos only in the browser; open the video itself and copy its address.</string>
     <string name="workout_media_error_too_large">The file is larger than 50 MB.</string>
     <string name="workout_media_error_invalid_link">Enter a link that starts with https://.</string>
     <string name="workout_media_error_failed">This file could not be added.</string>

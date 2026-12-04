@@ -11,6 +11,7 @@ import com.maksimowiczm.foodyou.workout.domain.StrengthMeasure
 import com.maksimowiczm.foodyou.workout.domain.WorkoutExercise
 import com.maksimowiczm.foodyou.workout.domain.WorkoutExerciseId
 import com.maksimowiczm.foodyou.workout.domain.WorkoutKind
+import com.maksimowiczm.foodyou.workout.domain.WorkoutLinkImport
 import com.maksimowiczm.foodyou.workout.domain.WorkoutMediaImport
 import com.maksimowiczm.foodyou.workout.domain.WorkoutMediaStorage
 import com.maksimowiczm.foodyou.workout.domain.WorkoutRepository
@@ -148,18 +149,23 @@ internal class WorkoutExerciseEditorViewModel(
         mutableForm.value = form.copy(media = form.media - mediaPath)
     }
 
-    /** Downloads the GIF or video at [url] and appends it; failures land in [linkState]. */
+    /**
+     * Downloads the GIF or video at [url], or the videos of the page it leads to, as many as
+     * still fit, and appends them; failures land in [linkState].
+     */
     fun downloadFromLink(url: String) {
         if (mutableLinkState.value == LinkDownloadState.Loading) return
+        val freeSlots = MAX_WORKOUT_MEDIA - mutableForm.value.media.size
+        if (freeSlots <= 0) return
         mutableLinkState.value = LinkDownloadState.Loading
         downloadJob =
             viewModelScope.launch {
-                when (val result = mediaStorage.download(url)) {
-                    is WorkoutMediaImport.Success -> {
-                        addMedia(result.mediaPath)
+                when (val result = mediaStorage.download(url, freeSlots)) {
+                    is WorkoutLinkImport.Success -> {
+                        result.mediaPaths.forEach(::addMedia)
                         mutableLinkState.value = LinkDownloadState.Idle
                     }
-                    else -> mutableLinkState.value = LinkDownloadState.Error(result)
+                    is WorkoutLinkImport.Failure -> mutableLinkState.value = LinkDownloadState.Error(result.reason)
                 }
             }
     }
