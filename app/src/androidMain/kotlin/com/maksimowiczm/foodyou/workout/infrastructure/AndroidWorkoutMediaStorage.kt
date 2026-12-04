@@ -119,6 +119,8 @@ internal suspend fun importWorkoutMedia(context: Context, input: InputStream): W
                 }
             }
             if (extension != "gif" && !file.hasVideoTrack()) return@withContext WorkoutMediaImport.NotMedia
+            // A cancelled caller drops the result, so the finished file would be left orphaned.
+            ensureActive()
             complete = true
             WorkoutMediaImport.Success(file.name)
         } catch (_: IOException) {
