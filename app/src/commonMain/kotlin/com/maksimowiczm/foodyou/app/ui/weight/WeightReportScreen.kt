@@ -1,10 +1,13 @@
 package com.maksimowiczm.foodyou.app.ui.weight
 
 import androidx.compose.foundation.Canvas
+import com.maksimowiczm.foodyou.weight.domain.entity.BodyMeasurementEntry
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.runtime.key
+import androidx.compose.material.icons.filled.Delete
+import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.gestures.awaitEachGesture
-import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Arrangement
@@ -29,13 +32,11 @@ import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.KeyboardArrowDown
 import androidx.compose.material.icons.filled.KeyboardArrowUp
 import androidx.compose.material.icons.filled.MonitorWeight
-import androidx.compose.material.icons.filled.Remove
 import androidx.compose.material.icons.filled.Sync
 import androidx.compose.material.icons.filled.Visibility
 import androidx.compose.material.icons.filled.VisibilityOff
 import androidx.compose.material.icons.outlined.Flag
 import androidx.compose.material.icons.outlined.Settings
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.DropdownMenu
@@ -56,7 +57,6 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -75,11 +75,8 @@ import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.clipPath
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.Layout
-import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
-import androidx.compose.ui.semantics.disabled
 import androidx.compose.ui.semantics.onClick
-import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.buildAnnotatedString
@@ -97,23 +94,21 @@ import kotlin.math.abs
 import kotlin.math.round
 import kotlin.math.roundToInt
 import kotlin.math.sqrt
-import kotlinx.coroutines.coroutineScope
-import kotlinx.coroutines.delay
-import kotlinx.coroutines.isActive
-import kotlinx.coroutines.launch
 import kotlinx.datetime.LocalDate
 import kotlinx.datetime.Month
 import kotlinx.datetime.number
 import org.koin.compose.viewmodel.koinViewModel
 
-private val ReportBackground = Color(0xFFEAF5FC)
-private val ReportPrimary = Color(0xFF1F6FB7)
-private val ReportPrimaryDark = Color(0xFF175C9E)
-private val ReportText = Color(0xFF17212B)
-private val ReportMutedText = Color(0xFF5F7080)
-private val ReportGrid = Color(0xFFD7E2EB)
-private val ReportDivider = Color(0xFFEAF0F5)
-private val ReportSoftButton = Color(0xFFD8ECFA)
+internal val ReportBackground = Color(0xFFEAF5FC)
+internal val ReportPrimary = Color(0xFF1F6FB7)
+internal val ReportPrimaryDark = Color(0xFF175C9E)
+internal val ReportText = Color(0xFF17212B)
+internal val ReportMutedText = Color(0xFF5F7080)
+internal val ReportGrid = Color(0xFFD7E2EB)
+internal val ReportDivider = Color(0xFFEAF0F5)
+internal val ReportSoftButton = Color(0xFFD8ECFA)
+internal val ReportFieldBackground = Color(0xFFF3F9FD)
+internal val ReportDanger = Color(0xFFB3261E)
 private val ReportMeasurementDot = Color(0xFF9DC2E6)
 private val ReportAwayFromGoal = Color(0xFFE8A060)
 private val ReportCardShape = RoundedCornerShape(26.dp)
@@ -121,9 +116,8 @@ private val ChartHeight = 212.dp
 private val ChartAxisWidth = 40.dp
 private val ChartDateLabelHeight = 22.dp
 private const val HistoryPreviewCount = 10
-private const val WeightAdjustRepeatStartMillis = 550L
-private const val WeightAdjustRepeatMillis = 175L
 private const val HealthConnectScaleDeviceType = 3
+private const val WeightDialogKey = -1L
 
 @Composable
 internal fun WeightReportScreen(
@@ -144,6 +138,13 @@ internal fun WeightReportScreen(
         onToggleHidden = viewModel::setHidden,
         enterWeightOnStart = enterWeightOnStart,
         modifier = modifier,
+        onSelectMeasurement = viewModel::selectMeasurement,
+        onCreateMeasurementType = viewModel::createMeasurementType,
+        onUpdateMeasurementType = viewModel::updateMeasurementType,
+        onDeleteMeasurementType = viewModel::deleteMeasurementType,
+        onMoveMeasurementType = viewModel::moveMeasurementType,
+        onSaveMeasurementValue = viewModel::setMeasurementValue,
+        onDeleteMeasurementEntry = viewModel::deleteMeasurementEntry,
     )
 }
 
@@ -156,11 +157,43 @@ internal fun WeightReportContent(
     onToggleHidden: (String, Boolean) -> Unit = { _, _ -> },
     enterWeightOnStart: Boolean = false,
     modifier: Modifier = Modifier,
+    onSelectMeasurement: (Long?) -> Unit = {},
+    onCreateMeasurementType: (String, String) -> Unit = { _, _ -> },
+    onUpdateMeasurementType: (Long, String, String) -> Unit = { _, _, _ -> },
+    onDeleteMeasurementType: (Long) -> Unit = {},
+    onMoveMeasurementType: (Long, Int) -> Unit = { _, _ -> },
+    onSaveMeasurementValue: (Long, Double) -> Unit = { _, _ -> },
+    onDeleteMeasurementEntry: (Long, LocalDate) -> Unit = { _, _ -> },
 ) {
-    var draftWeightKg by rememberSaveable { mutableStateOf<Double?>(null) }
+    val custom = state.selectedMeasurement
+    val customTypeId = custom?.typeId
+    val selectedOption =
+        custom
+            ?: state.measurementOptions.firstOrNull { it.typeId == null }
+            ?: MeasurementOption(
+                typeId = null,
+                name = WeightMeasurementName,
+                unit = "kg",
+                latestValue = state.currentWeightKg,
+                latestDate = state.entries.maxOfOrNull { it.date },
+            )
+
+    // The pop-up belongs to the value it was opened for; switching values hides it unsaved.
+    var entryDialogOpen by rememberSaveable { mutableStateOf(false) }
+    var entryDialogFor by rememberSaveable { mutableStateOf<Long?>(null) }
+    var draftValue by rememberSaveable { mutableStateOf<Double?>(null) }
     val enterWeight = {
         val base = state.todayWeightKg ?: state.suggestedWeightKg
-        draftWeightKg = base?.let { (round(it * 10.0) / 10.0).coerceAtLeast(0.1) }
+        if (base != null) {
+            draftValue = (round(base * 10.0) / 10.0).coerceAtLeast(0.1)
+            entryDialogFor = WeightDialogKey
+            entryDialogOpen = true
+        }
+    }
+    val enterCustomValue = {
+        draftValue = custom?.latestValue?.let { (round(it * 10.0) / 10.0).coerceAtLeast(0.1) }
+        entryDialogFor = customTypeId
+        entryDialogOpen = true
     }
     var pendingEnterWeight by rememberSaveable { mutableStateOf(enterWeightOnStart) }
     // The initial state has no date yet; wait for the loaded report before seeding the dialog.
@@ -170,32 +203,93 @@ internal fun WeightReportContent(
             enterWeight()
         }
     }
-    draftWeightKg?.let { weightKg ->
-        WeightEntryDialog(
-            weightKg = weightKg,
-            onWeightChange = { draftWeightKg = it },
-            onDismiss = { draftWeightKg = null },
+    if (entryDialogOpen && entryDialogFor == (customTypeId ?: WeightDialogKey)) {
+        MeasurementEntryDialog(
+            title = if (custom == null) "Neues Gewicht eintragen" else "${custom.name} eintragen",
+            unit = selectedOption.unit,
+            value = draftValue,
+            onValueChange = { draftValue = it },
+            onDismiss = { entryDialogOpen = false },
             onConfirm = {
-                draftWeightKg?.let { confirmedWeightKg ->
-                    draftWeightKg = null
-                    onSaveWeight(confirmedWeightKg)
+                if (entryDialogOpen) {
+                    entryDialogOpen = false
+                    val value = draftValue
+                    if (value != null && value > 0.0) {
+                        if (customTypeId == null) onSaveWeight(value)
+                        else onSaveMeasurementValue(customTypeId, value)
+                    }
                 }
             },
         )
     }
 
-    var chartRange by rememberSaveable { mutableStateOf(WeightChartRange.OneYear) }
-    val today = state.today ?: state.entries.maxOfOrNull { it.date }
-    val chartModel =
-        remember(state.entries, chartRange, today, state.targetWeightKg) {
-            today?.let {
-                buildWeightChartModel(
-                    state.entries.map { entry -> ChartPoint(entry.date, entry.weightKg) },
-                    chartRange,
-                    it,
-                    state.targetWeightKg,
+    var pickerOpen by rememberSaveable { mutableStateOf(false) }
+    var pickerEditing by rememberSaveable { mutableStateOf(false) }
+    var typeDialogOpen by rememberSaveable { mutableStateOf(false) }
+    var typeDialogEditId by rememberSaveable { mutableStateOf<Long?>(null) }
+    if (pickerOpen) {
+        val closePicker = {
+            pickerOpen = false
+            pickerEditing = false
+        }
+        MeasurementPickerSheet(
+            options = state.measurementOptions.ifEmpty { listOf(selectedOption) },
+            selectedTypeId = customTypeId,
+            today = state.today,
+            editing = pickerEditing,
+            onEditingChange = { pickerEditing = it },
+            onSelect = {
+                onSelectMeasurement(it)
+                closePicker()
+            },
+            onAdd = {
+                closePicker()
+                typeDialogEditId = null
+                typeDialogOpen = true
+            },
+            onEdit = {
+                typeDialogEditId = it.typeId
+                typeDialogOpen = true
+            },
+            onMove = onMoveMeasurementType,
+            onDismiss = closePicker,
+        )
+    }
+    if (typeDialogOpen) {
+        val editId = typeDialogEditId
+        val existing = editId?.let { id -> state.measurementOptions.firstOrNull { it.typeId == id } }
+        if (editId != null && existing == null) {
+            LaunchedEffect(Unit) { typeDialogOpen = false }
+        } else {
+            key(editId) {
+                BodyMeasurementTypeDialog(
+                    existing = existing,
+                    onDismiss = { typeDialogOpen = false },
+                    onSave = { name, unit ->
+                        typeDialogOpen = false
+                        if (editId == null) onCreateMeasurementType(name, unit)
+                        else onUpdateMeasurementType(editId, name, unit)
+                    },
+                    onDelete = {
+                        typeDialogOpen = false
+                        if (editId != null) onDeleteMeasurementType(editId)
+                    },
                 )
             }
+        }
+    }
+
+    var chartRange by rememberSaveable { mutableStateOf(WeightChartRange.OneYear) }
+    val chartPoints =
+        remember(state.entries, state.measurementEntries, customTypeId) {
+            if (customTypeId == null) state.entries.map { ChartPoint(it.date, it.weightKg) }
+            else state.measurementEntries.map { ChartPoint(it.date, it.value) }
+        }
+    val today = state.today ?: chartPoints.maxOfOrNull { it.date }
+    val chartTarget = if (custom == null) state.targetWeightKg else null
+    val chartModel =
+        remember(chartPoints, chartRange, today, chartTarget) {
+            today?.let { buildWeightChartModel(chartPoints, chartRange, it, chartTarget) }
         }
 
     Scaffold(modifier = modifier, containerColor = ReportBackground) { paddingValues ->
@@ -208,7 +302,12 @@ internal fun WeightReportContent(
                 Surface(color = Color.White, tonalElevation = 0.dp, shadowElevation = 0.dp) {
                     Column(modifier = Modifier.fillMaxWidth().padding(top = 8.dp)) {
                         WeightReportHeader(subtitle = chartRange.label, onBack = onBack)
-                        WeightTabs()
+                        MeasurementSelectorButton(
+                            selected = selectedOption,
+                            optionCount = state.measurementOptions.size,
+                            onClick = { pickerOpen = true },
+                            modifier = Modifier.fillMaxWidth().padding(horizontal = 18.dp).padding(top = 4.dp),
+                        )
                         WeightRangeSelector(
                             selected = chartRange,
                             onSelect = { chartRange = it },
@@ -217,85 +316,154 @@ internal fun WeightReportContent(
                         WeightChart(
                             model = chartModel,
                             range = chartRange,
-                            targetWeightKg = state.targetWeightKg,
+                            targetWeightKg = chartTarget,
+                            unit = selectedOption.unit,
+                            valueName = selectedOption.name,
                             modifier = Modifier.fillMaxWidth().padding(horizontal = 18.dp),
                         )
                     }
                 }
             }
-            item {
-                CurrentWeightCard(
-                    startWeightKg = state.startWeightKg,
-                    currentWeightKg = state.todayWeightKg,
-                    suggestedWeightKg = state.suggestedWeightKg,
-                    progressWeightKg = state.currentWeightKg,
-                    targetWeightKg = state.targetWeightKg,
-                    lastMeasurementDate = state.entries.maxOfOrNull { it.date },
+            if (custom != null && customTypeId != null) {
+                customMeasurementItems(
+                    option = custom,
+                    entries = state.measurementEntries,
+                    today = state.today,
+                    onEnterValue = enterCustomValue,
+                    onDeleteEntry = { date -> onDeleteMeasurementEntry(customTypeId, date) },
+                )
+            } else {
+                weightItems(
+                    state = state,
                     onEnterWeight = enterWeight,
-                    modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp),
+                    onHealthConnectClick = onHealthConnectClick,
+                    onToggleHidden = onToggleHidden,
                 )
             }
-            val currentBmi = calculateBmi(state.currentWeightKg ?: state.suggestedWeightKg, state.heightCm)
-            if (currentBmi != null) {
-                item {
-                    BmiCard(
-                        bmi = currentBmi,
-                        modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp),
+        }
+    }
+}
+
+private fun LazyListScope.weightItems(
+    state: WeightReportUiState,
+    onEnterWeight: () -> Unit,
+    onHealthConnectClick: () -> Unit,
+    onToggleHidden: (String, Boolean) -> Unit,
+) {
+    item {
+        CurrentWeightCard(
+            startWeightKg = state.startWeightKg,
+            currentWeightKg = state.todayWeightKg,
+            suggestedWeightKg = state.suggestedWeightKg,
+            progressWeightKg = state.currentWeightKg,
+            targetWeightKg = state.targetWeightKg,
+            lastMeasurementDate = state.entries.maxOfOrNull { it.date },
+            onEnterWeight = onEnterWeight,
+            modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp),
+        )
+    }
+    val currentBmi = calculateBmi(state.currentWeightKg ?: state.suggestedWeightKg, state.heightCm)
+    if (currentBmi != null) {
+        item {
+            BmiCard(
+                bmi = currentBmi,
+                modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp),
+            )
+        }
+    }
+    if (state.healthConnectAvailable && !state.healthConnectPermissionGranted) {
+        item {
+            HealthConnectCard(
+                onClick = onHealthConnectClick,
+                modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp),
+            )
+        }
+    }
+    val toggleHidden = { item: HistoryItem -> onToggleHidden(item.key, !item.isHidden) }
+    if (state.entries.isNotEmpty()) {
+        item {
+            HistoryCard(
+                items = state.entries.map { it.toHistoryItem() },
+                unit = "kg",
+                menuLabel = { if (it.isHidden) "Wieder einblenden" else "Ausblenden" },
+                menuIcon = { if (it.isHidden) Icons.Filled.Visibility else Icons.Filled.VisibilityOff },
+                onMenuClick = toggleHidden,
+                modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp),
+            )
+        }
+    }
+    if (state.hiddenEntries.isNotEmpty()) {
+        item {
+            var expanded by remember { mutableStateOf(false) }
+            Column(modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp)) {
+                TextButton(
+                    onClick = { expanded = !expanded },
+                    colors = ButtonDefaults.textButtonColors(contentColor = ReportPrimaryDark),
+                ) {
+                    Icon(
+                        imageVector = Icons.Filled.VisibilityOff,
+                        contentDescription = null,
+                        modifier = Modifier.size(18.dp),
+                    )
+                    Spacer(Modifier.width(8.dp))
+                    Text("Ausgeblendete Werte (${state.hiddenEntries.size})")
+                    Spacer(Modifier.width(4.dp))
+                    Icon(
+                        imageVector =
+                            if (expanded) Icons.Filled.KeyboardArrowUp
+                            else Icons.Filled.KeyboardArrowDown,
+                        contentDescription = null,
+                        modifier = Modifier.size(18.dp),
                     )
                 }
-            }
-            if (state.healthConnectAvailable && !state.healthConnectPermissionGranted) {
-                item {
-                    HealthConnectCard(
-                        onClick = onHealthConnectClick,
-                        modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp),
-                    )
-                }
-            }
-            if (state.entries.isNotEmpty()) {
-                item {
+                if (expanded) {
                     HistoryCard(
-                        entries = state.entries,
-                        onToggleHidden = onToggleHidden,
-                        modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp),
+                        items = state.hiddenEntries.map { it.toHistoryItem() },
+                        unit = "kg",
+                        menuLabel = { if (it.isHidden) "Wieder einblenden" else "Ausblenden" },
+                        menuIcon = { if (it.isHidden) Icons.Filled.Visibility else Icons.Filled.VisibilityOff },
+                        onMenuClick = toggleHidden,
+                        showChanges = false,
+                        modifier = Modifier.fillMaxWidth(),
                     )
                 }
             }
-            if (state.hiddenEntries.isNotEmpty()) {
-                item {
-                    var expanded by remember { mutableStateOf(false) }
-                    Column(modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp)) {
-                        TextButton(
-                            onClick = { expanded = !expanded },
-                            colors = ButtonDefaults.textButtonColors(contentColor = ReportPrimaryDark),
-                        ) {
-                            Icon(
-                                imageVector = Icons.Filled.VisibilityOff,
-                                contentDescription = null,
-                                modifier = Modifier.size(18.dp),
-                            )
-                            Spacer(Modifier.width(8.dp))
-                            Text("Ausgeblendete Werte (${state.hiddenEntries.size})")
-                            Spacer(Modifier.width(4.dp))
-                            Icon(
-                                imageVector =
-                                    if (expanded) Icons.Filled.KeyboardArrowUp
-                                    else Icons.Filled.KeyboardArrowDown,
-                                contentDescription = null,
-                                modifier = Modifier.size(18.dp),
-                            )
-                        }
-                        if (expanded) {
-                            HistoryCard(
-                                entries = state.hiddenEntries,
-                                onToggleHidden = onToggleHidden,
-                                showChanges = false,
-                                modifier = Modifier.fillMaxWidth(),
-                            )
-                        }
-                    }
-                }
-            }
+        }
+    }
+}
+
+private fun LazyListScope.customMeasurementItems(
+    option: MeasurementOption,
+    entries: List<BodyMeasurementEntry>,
+    today: LocalDate?,
+    onEnterValue: () -> Unit,
+    onDeleteEntry: (LocalDate) -> Unit,
+) {
+    item {
+        val latest = entries.firstOrNull()
+        val delta = latest?.let { newest -> entries.lastOrNull()?.let { newest.value - it.value } }
+        MeasurementValueCard(
+            label = option.name,
+            unit = option.unit,
+            value = latest?.value,
+            measuredLabel = latest?.date?.let { if (it == today) "heute" else formatShortDate(it) },
+            changeText = delta?.takeIf { abs(it) >= 0.05 }?.let { formatChangeSinceStart(it, option.unit) },
+            buttonText = "Neuen Wert eintragen",
+            buttonEnabled = true,
+            onEnter = onEnterValue,
+            modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp),
+        )
+    }
+    if (entries.isNotEmpty()) {
+        item {
+            HistoryCard(
+                items = entries.map { HistoryItem(key = "${it.typeId}:${it.date}", date = it.date, value = it.value) },
+                unit = option.unit,
+                menuLabel = { "Löschen" },
+                menuIcon = { Icons.Filled.Delete },
+                onMenuClick = { onDeleteEntry(it.date) },
+                modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp),
+            )
         }
     }
 }
@@ -327,30 +495,6 @@ private fun WeightReportHeader(subtitle: String, onBack: () -> Unit, modifier: M
                 tint = ReportText,
             )
         }
-    }
-}
-
-@Composable
-private fun WeightTabs(modifier: Modifier = Modifier) {
-    Column(modifier = modifier.fillMaxWidth()) {
-        Row(modifier = Modifier.fillMaxWidth().padding(start = 24.dp)) {
-            Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                Text(
-                    text = "Gewicht",
-                    style = MaterialTheme.typography.titleSmall,
-                    color = ReportPrimaryDark,
-                    fontWeight = FontWeight.SemiBold,
-                    modifier = Modifier.padding(bottom = 10.dp),
-                )
-                Box(
-                    modifier =
-                        Modifier.width(56.dp)
-                            .height(3.dp)
-                            .background(ReportPrimary, RoundedCornerShape(2.dp))
-                )
-            }
-        }
-        HorizontalDivider(color = ReportDivider)
     }
 }
 
@@ -389,6 +533,8 @@ private fun WeightChart(
     model: WeightChartModel?,
     range: WeightChartRange,
     targetWeightKg: Double?,
+    unit: String,
+    valueName: String,
     modifier: Modifier = Modifier,
 ) {
     Column(
@@ -407,7 +553,13 @@ private fun WeightChart(
                 )
             }
         } else {
-            WeightChartCanvas(model = model, range = range, targetWeightKg = targetWeightKg)
+            WeightChartCanvas(
+                model = model,
+                range = range,
+                targetWeightKg = targetWeightKg,
+                unit = unit,
+                valueName = valueName,
+            )
             WeightChartLegend(model = model, targetWeightKg = targetWeightKg)
         }
     }
@@ -418,6 +570,8 @@ private fun WeightChartCanvas(
     model: WeightChartModel,
     range: WeightChartRange,
     targetWeightKg: Double?,
+    unit: String,
+    valueName: String,
     modifier: Modifier = Modifier,
 ) {
     var selectedIndex by remember(model) { mutableStateOf<Int?>(null) }
@@ -432,7 +586,7 @@ private fun WeightChartCanvas(
             modifier
                 .fillMaxWidth()
                 .height(ChartHeight)
-                .semantics { contentDescription = chartDescription(model, range) }
+                .semantics { contentDescription = chartDescription(model, range, valueName, unit) }
                 .pointerInput(model) {
                     detectTapGestures { offset ->
                         val index =
@@ -528,7 +682,7 @@ private fun WeightChartCanvas(
                 drawChartTooltip(
                     text =
                         textMeasurer.measure(
-                            "${formatShortDate(entry.date)} · ${formatWeight(entry.value)}",
+                            "${formatShortDate(entry.date)} · ${formatMeasurement(entry.value, unit)}",
                             tooltipStyle,
                         ),
                     anchor = center,
@@ -631,8 +785,43 @@ private fun CurrentWeightCard(
 ) {
     val displayWeight = currentWeightKg ?: suggestedWeightKg
     val startDelta = progressWeightKg?.let { current -> startWeightKg?.let { current - it } }
-    val measuredLabel =
-        if (currentWeightKg != null) "heute" else lastMeasurementDate?.let { formatShortDate(it) }
+    MeasurementValueCard(
+        label = "Dein Gewicht",
+        unit = "kg",
+        value = displayWeight,
+        measuredLabel =
+            if (currentWeightKg != null) "heute" else lastMeasurementDate?.let { formatShortDate(it) },
+        changeText =
+            startDelta?.takeIf { abs(it) >= 0.05 }?.let { "${formatWeightChangeSinceStart(it)} seit Start" },
+        buttonText = "Neues Gewicht eintragen",
+        buttonEnabled = displayWeight != null,
+        onEnter = onEnterWeight,
+        modifier = modifier,
+    ) {
+        if (startWeightKg != null && targetWeightKg != null) {
+            WeightGoalProgress(
+                startWeightKg = startWeightKg,
+                currentWeightKg = progressWeightKg,
+                targetWeightKg = targetWeightKg,
+            )
+        }
+    }
+}
+
+/** Current value of weight or a custom body measurement, with the button that opens the pop-up. */
+@Composable
+private fun MeasurementValueCard(
+    label: String,
+    unit: String,
+    value: Double?,
+    measuredLabel: String?,
+    changeText: String?,
+    buttonText: String,
+    buttonEnabled: Boolean,
+    onEnter: () -> Unit,
+    modifier: Modifier = Modifier,
+    footer: @Composable () -> Unit = {},
+) {
     Surface(
         modifier = modifier,
         shape = ReportCardShape,
@@ -648,12 +837,12 @@ private fun CurrentWeightCard(
                 Column(modifier = Modifier.semantics(mergeDescendants = true) {}) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Text(
-                            text = "Dein Gewicht",
+                            text = label,
                             style = MaterialTheme.typography.labelLarge,
                             color = ReportMutedText,
                             modifier = Modifier.weight(1f),
                         )
-                        if (displayWeight != null && measuredLabel != null) {
+                        if (value != null && measuredLabel != null) {
                             Text(
                                 text = measuredLabel,
                                 style = MaterialTheme.typography.labelMedium,
@@ -662,148 +851,32 @@ private fun CurrentWeightCard(
                         }
                     }
                     Text(
-                        text = formatHeroWeight(displayWeight),
+                        text = formatHeroValue(value, unit),
                         style = MaterialTheme.typography.headlineLarge,
                         color = ReportText,
                         fontWeight = FontWeight.Bold,
                     )
-                    if (startDelta != null && abs(startDelta) >= 0.05) {
+                    if (changeText != null) {
                         Text(
-                            text = "${formatWeightChangeSinceStart(startDelta)} seit Start",
+                            text = changeText,
                             style = MaterialTheme.typography.bodyMedium,
                             color = ReportMutedText,
                         )
                     }
                 }
                 Button(
-                    onClick = onEnterWeight,
-                    enabled = displayWeight != null,
+                    onClick = onEnter,
+                    enabled = buttonEnabled,
                     modifier = Modifier.fillMaxWidth(),
                     colors = ButtonDefaults.buttonColors(containerColor = ReportPrimary),
                 ) {
-                    Text("Neues Gewicht eintragen")
+                    Text(buttonText)
                 }
             }
-            if (startWeightKg != null && targetWeightKg != null) {
-                WeightGoalProgress(
-                    startWeightKg = startWeightKg,
-                    currentWeightKg = progressWeightKg,
-                    targetWeightKg = targetWeightKg,
-                )
-            }
+            footer()
         }
     }
 }
-
-@Composable
-private fun WeightEntryDialog(
-    weightKg: Double,
-    onWeightChange: (Double) -> Unit,
-    onDismiss: () -> Unit,
-    onConfirm: () -> Unit,
-) {
-    AlertDialog(
-        modifier = Modifier.padding(horizontal = 16.dp),
-        onDismissRequest = onDismiss,
-        containerColor = Color.White,
-        titleContentColor = ReportText,
-        textContentColor = ReportText,
-        title = { Text("Neues Gewicht eintragen") },
-        text = {
-            Column(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalAlignment = Alignment.CenterHorizontally,
-                verticalArrangement = Arrangement.spacedBy(12.dp),
-            ) {
-                Text(
-                    text = formatWeight(weightKg),
-                    style = MaterialTheme.typography.headlineMedium,
-                    fontWeight = FontWeight.Bold,
-                )
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(16.dp),
-                ) {
-                    WeightAdjustButton(
-                        icon = { Icon(Icons.Filled.Remove, contentDescription = "0,1 kg abziehen") },
-                        enabled = weightKg > 0.1,
-                        onClick = { onWeightChange((round(weightKg * 10.0) - 1.0) / 10.0) },
-                    )
-                    Text("0,1 kg", style = MaterialTheme.typography.labelLarge)
-                    WeightAdjustButton(
-                        icon = { Icon(Icons.Filled.Add, contentDescription = "0,1 kg addieren") },
-                        enabled = true,
-                        onClick = { onWeightChange((round(weightKg * 10.0) + 1.0) / 10.0) },
-                    )
-                }
-            }
-        },
-        confirmButton = {
-            TextButton(
-                onClick = onConfirm,
-                colors = ButtonDefaults.textButtonColors(contentColor = ReportPrimaryDark),
-            ) { Text("Übernehmen") }
-        },
-        dismissButton = {
-            TextButton(
-                onClick = onDismiss,
-                colors = ButtonDefaults.textButtonColors(contentColor = ReportPrimaryDark),
-            ) { Text("Abbrechen") }
-        },
-    )
-}
-
-@Composable
-private fun WeightAdjustButton(
-    icon: @Composable () -> Unit,
-    enabled: Boolean,
-    onClick: () -> Unit,
-    modifier: Modifier = Modifier,
-) {
-    val currentOnClick by rememberUpdatedState(onClick)
-    Surface(
-        modifier =
-            modifier
-                .size(38.dp)
-                .weightAdjustPressHandler(enabled = enabled, onClick = { currentOnClick() })
-                .semantics(mergeDescendants = true) {
-                    role = Role.Button
-                    if (!enabled) disabled()
-                    onClick {
-                        if (enabled) currentOnClick()
-                        enabled
-                    }
-                },
-        shape = RoundedCornerShape(19.dp),
-        color = if (enabled) ReportSoftButton else ReportDivider,
-        contentColor = if (enabled) ReportPrimaryDark else ReportMutedText,
-    ) {
-        Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { icon() }
-    }
-}
-
-private fun Modifier.weightAdjustPressHandler(enabled: Boolean, onClick: () -> Unit): Modifier =
-    pointerInput(enabled) {
-        if (!enabled) return@pointerInput
-        coroutineScope {
-            awaitEachGesture {
-                awaitFirstDown(requireUnconsumed = false)
-                onClick()
-                val repeatJob =
-                    launch {
-                        delay(WeightAdjustRepeatStartMillis)
-                        while (isActive) {
-                            onClick()
-                            delay(WeightAdjustRepeatMillis)
-                        }
-                    }
-                do {
-                    val event = awaitPointerEvent()
-                } while (event.changes.any { it.pressed })
-                repeatJob.cancel()
-            }
-        }
-    }
 
 @Composable
 private fun BmiCard(bmi: Double, modifier: Modifier = Modifier) {
@@ -1105,20 +1178,45 @@ private fun WeightGoalBar(
     }
 }
 
+/** A history row; weight entries carry their source, custom body values are always own entries. */
+private data class HistoryItem(
+    val key: String,
+    val date: LocalDate,
+    val value: Double,
+    val isHidden: Boolean = false,
+    val isFoodYouRecord: Boolean = true,
+    val sourcePackageName: String? = null,
+    val sourceDeviceType: Int? = null,
+)
+
+private fun DailyWeightEntry.toHistoryItem() =
+    HistoryItem(
+        key = id,
+        date = date,
+        value = weightKg,
+        isHidden = isHidden,
+        isFoodYouRecord = isFoodYouRecord,
+        sourcePackageName = sourcePackageName,
+        sourceDeviceType = sourceDeviceType,
+    )
+
 @Composable
 private fun HistoryCard(
-    entries: List<DailyWeightEntry>,
-    onToggleHidden: (String, Boolean) -> Unit,
+    items: List<HistoryItem>,
+    unit: String,
+    menuLabel: (HistoryItem) -> String,
+    menuIcon: (HistoryItem) -> ImageVector,
+    onMenuClick: (HistoryItem) -> Unit,
     modifier: Modifier = Modifier,
     showChanges: Boolean = true,
 ) {
-    val changesByDate = remember(entries) {
-        entries
+    val changesByDate = remember(items) {
+        items
             .zipWithNext()
-            .associate { (newer, older) -> newer.date to newer.weightKg - older.weightKg }
+            .associate { (newer, older) -> newer.date to newer.value - older.value }
     }
     var showAll by rememberSaveable { mutableStateOf(false) }
-    val visibleEntries = if (showAll) entries else entries.take(HistoryPreviewCount)
+    val visibleItems = if (showAll) items else items.take(HistoryPreviewCount)
     Surface(
         modifier = modifier,
         shape = ReportCardShape,
@@ -1127,11 +1225,11 @@ private fun HistoryCard(
         shadowElevation = 0.dp,
     ) {
         Column(modifier = Modifier.fillMaxWidth().padding(vertical = 8.dp)) {
-            visibleEntries.forEachIndexed { index, entry ->
-                val previous = visibleEntries.getOrNull(index - 1)
-                if (previous == null || previous.date.year != entry.date.year || previous.date.month != entry.date.month) {
+            visibleItems.forEachIndexed { index, item ->
+                val previous = visibleItems.getOrNull(index - 1)
+                if (previous == null || previous.date.year != item.date.year || previous.date.month != item.date.month) {
                     Text(
-                        text = formatMonthHeader(entry.date),
+                        text = formatMonthHeader(item.date),
                         style = MaterialTheme.typography.labelMedium,
                         color = ReportMutedText,
                         fontWeight = FontWeight.SemiBold,
@@ -1142,19 +1240,22 @@ private fun HistoryCard(
                     HorizontalDivider(Modifier.padding(horizontal = 18.dp), color = ReportDivider)
                 }
                 HistoryRow(
-                    entry = entry,
-                    changeKg = if (showChanges) changesByDate[entry.date] else null,
-                    onToggleHidden = onToggleHidden,
+                    item = item,
+                    unit = unit,
+                    change = if (showChanges) changesByDate[item.date] else null,
+                    menuLabel = menuLabel(item),
+                    menuIcon = menuIcon(item),
+                    onMenuClick = { onMenuClick(item) },
                     modifier = Modifier.fillMaxWidth(),
                 )
             }
-            if (entries.size > visibleEntries.size) {
+            if (items.size > visibleItems.size) {
                 TextButton(
                     onClick = { showAll = true },
                     colors = ButtonDefaults.textButtonColors(contentColor = ReportPrimaryDark),
                     modifier = Modifier.padding(horizontal = 6.dp),
                 ) {
-                    Text("Alle ${entries.size} Werte anzeigen")
+                    Text("Alle ${items.size} Werte anzeigen")
                 }
             }
         }
@@ -1163,9 +1264,12 @@ private fun HistoryCard(
 
 @Composable
 private fun HistoryRow(
-    entry: DailyWeightEntry,
-    changeKg: Double?,
-    onToggleHidden: (String, Boolean) -> Unit,
+    item: HistoryItem,
+    unit: String,
+    change: Double?,
+    menuLabel: String,
+    menuIcon: ImageVector,
+    onMenuClick: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
     var menuExpanded by remember { mutableStateOf(false) }
@@ -1180,7 +1284,7 @@ private fun HistoryRow(
         ) {
             Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
                 Text(
-                    text = formatShortDate(entry.date),
+                    text = formatShortDate(item.date),
                     style = MaterialTheme.typography.bodyLarge,
                     color = ReportText,
                     fontWeight = FontWeight.Medium,
@@ -1188,17 +1292,17 @@ private fun HistoryRow(
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Icon(
                         imageVector =
-                            if (entry.isFoodYouRecord) Icons.Filled.Edit
-                            else if (entry.sourceDeviceType == HealthConnectScaleDeviceType) Icons.Filled.MonitorWeight
+                            if (item.isFoodYouRecord) Icons.Filled.Edit
+                            else if (item.sourceDeviceType == HealthConnectScaleDeviceType) Icons.Filled.MonitorWeight
                             else Icons.Filled.Sync,
                         contentDescription = null,
                         modifier = Modifier.size(14.dp),
                         tint = ReportMutedText,
                     )
                     Spacer(Modifier.width(4.dp))
-                    val appName = entry.sourcePackageName?.let { sourceAppLabel(it) }
+                    val appName = item.sourcePackageName?.let { sourceAppLabel(it) }
                     Text(
-                        text = if (entry.isFoodYouRecord) "FoodYou" else appName ?: "Health Connect",
+                        text = if (item.isFoodYouRecord) "FoodYou" else appName ?: "Health Connect",
                         style = MaterialTheme.typography.labelSmall,
                         color = ReportMutedText,
                     )
@@ -1206,14 +1310,14 @@ private fun HistoryRow(
             }
             Column(horizontalAlignment = Alignment.End) {
                 Text(
-                    text = formatWeight(entry.weightKg),
+                    text = formatMeasurement(item.value, unit),
                     style = MaterialTheme.typography.titleMedium,
                     color = ReportText,
                     fontWeight = FontWeight.Bold,
                 )
-                if (changeKg != null && abs(changeKg) >= 0.05) {
+                if (change != null && abs(change) >= 0.05) {
                     Text(
-                        text = formatSignedWeightChange(changeKg),
+                        text = formatSignedChange(change, unit),
                         style = MaterialTheme.typography.bodySmall,
                         color = ReportMutedText,
                     )
@@ -1223,17 +1327,11 @@ private fun HistoryRow(
         Box(modifier = Modifier.align(Alignment.TopEnd)) {
             DropdownMenu(expanded = menuExpanded, onDismissRequest = { menuExpanded = false }) {
                 DropdownMenuItem(
-                    text = { Text(if (entry.isHidden) "Wieder einblenden" else "Ausblenden") },
-                    leadingIcon = {
-                        Icon(
-                            imageVector =
-                                if (entry.isHidden) Icons.Filled.Visibility else Icons.Filled.VisibilityOff,
-                            contentDescription = null,
-                        )
-                    },
+                    text = { Text(menuLabel) },
+                    leadingIcon = { Icon(imageVector = menuIcon, contentDescription = null) },
                     onClick = {
                         menuExpanded = false
-                        onToggleHidden(entry.id, !entry.isHidden)
+                        onMenuClick()
                     },
                 )
             }
@@ -1296,10 +1394,16 @@ private fun WeightChartModel.nearestMeasurementIndex(x: Float, plotLeft: Float, 
         abs(plotLeft + xFraction(measurements[index].date.toEpochDays().toDouble()) * plotWidth - x)
     }
 
-private fun chartDescription(model: WeightChartModel, range: WeightChartRange): String {
-    val weights = model.measurements.map { it.value }
-    return "Gewichtsverlauf, ${range.label}: ${weights.size} Messungen zwischen " +
-        "${formatWeight(weights.minOrNull())} und ${formatWeight(weights.maxOrNull())}"
+private fun chartDescription(
+    model: WeightChartModel,
+    range: WeightChartRange,
+    valueName: String,
+    unit: String,
+): String {
+    val values = model.measurements.map { it.value }
+    val title = if (valueName == WeightMeasurementName) "Gewichtsverlauf" else "Verlauf $valueName"
+    return "$title, ${range.label}: ${values.size} Messungen zwischen " +
+        "${formatMeasurement(values.minOrNull(), unit)} und ${formatMeasurement(values.maxOrNull(), unit)}"
 }
 
 private fun calculateBmi(weightKg: Double?, heightCm: Double?): Double? {
@@ -1316,26 +1420,24 @@ private fun bmiCategoryLabel(bmi: Double): String =
         else -> "Adipositas"
     }
 
-private fun formatWeight(value: Double?): String =
-    value?.let { "${formatWeightInput(it)} kg" } ?: "-"
+private fun formatWeight(value: Double?): String = formatMeasurement(value, "kg")
 
-private fun formatHeroWeight(value: Double?) =
+private fun formatHeroValue(value: Double?, unit: String) =
     buildAnnotatedString {
         if (value == null) {
             append("-")
         } else {
-            append(formatWeightInput(value))
-            withStyle(SpanStyle(fontSize = 20.sp, fontWeight = FontWeight.Medium, color = ReportMutedText)) {
-                append(" kg")
+            append(formatOneDecimal(value))
+            if (unit.isNotBlank()) {
+                withStyle(SpanStyle(fontSize = 20.sp, fontWeight = FontWeight.Medium, color = ReportMutedText)) {
+                    append(" $unit")
+                }
             }
         }
     }
 
 private fun formatWeightInput(value: Double?): String =
     value?.let { (round(it * 10.0) / 10.0).toString().replace('.', ',') } ?: ""
-
-private fun formatOneDecimal(value: Double): String =
-    (round(value * 10.0) / 10.0).toString().replace('.', ',')
 
 private fun formatAxisWeight(value: Double): String =
     if (value == round(value)) value.roundToInt().toString() else formatOneDecimal(value)
@@ -1345,12 +1447,15 @@ private fun formatWeightChangeSinceStart(deltaKg: Double): String {
     return if (deltaKg < 0) "$value kg abgenommen" else "$value kg zugenommen"
 }
 
-private fun formatSignedWeightChange(deltaKg: Double): String {
-    val sign = if (deltaKg > 0) "+" else "-"
-    return "$sign${formatWeightInput(abs(deltaKg))} kg"
+private fun formatSignedChange(delta: Double, unit: String): String {
+    val sign = if (delta > 0) "+" else "-"
+    return "$sign${formatMeasurement(abs(delta), unit)}"
 }
 
-private fun formatShortDate(date: LocalDate): String =
+private fun formatChangeSinceStart(delta: Double, unit: String): String =
+    "${formatMeasurement(abs(delta), unit)} ${if (delta < 0) "weniger" else "mehr"} seit Start"
+
+internal fun formatShortDate(date: LocalDate): String =
     "${germanWeekdayShort(date.dayOfWeek)}, ${date.day}. ${germanMonthShort(date.month.number)}"
 
 private fun formatMonthHeader(date: LocalDate): String = "${germanMonthLong(date.month.number)} ${date.year}"

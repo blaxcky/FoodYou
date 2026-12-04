@@ -21,6 +21,7 @@ import androidx.compose.ui.test.junit4.v2.createEmptyComposeRule
 import androidx.compose.ui.unit.dp
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.github.takahirom.roborazzi.captureRoboImage
+import com.maksimowiczm.foodyou.weight.domain.entity.BodyMeasurementEntry
 import com.maksimowiczm.foodyou.weight.domain.entity.DailyWeightEntry
 import kotlin.time.Instant
 import kotlinx.datetime.LocalDate
@@ -47,6 +48,10 @@ class WeightReportScreenScreenshotTest {
     private lateinit var state: MutableState<WeightReportUiState>
     private val savedWeights = mutableListOf<Double>()
     private val toggledHidden = mutableListOf<Pair<String, Boolean>>()
+    private val savedMeasurements = mutableListOf<Pair<Long, Double>>()
+    private val selections = mutableListOf<Long?>()
+    private val createdTypes = mutableListOf<Pair<String, String>>()
+    private val deletedEntries = mutableListOf<Pair<Long, LocalDate>>()
 
     @After
     fun tearDown() {
@@ -308,6 +313,165 @@ class WeightReportScreenScreenshotTest {
         compose.onNodeWithText("Abbrechen").assertIsDisplayed()
     }
 
+    private fun showComposable(content: @Composable () -> Unit) {
+        activity = Robolectric.buildActivity(ComponentActivity::class.java).setup()
+        activity.get().setContent {
+            MaterialTheme {
+                Box(
+                    modifier =
+                        Modifier.requiredSize(width = 390.dp, height = 844.dp).background(Color.White)
+                ) {
+                    content()
+                }
+            }
+        }
+        compose.waitForIdle()
+    }
+
+    @Test
+    fun customMeasurementReport() {
+        show(customReportState())
+        compose.onNode(hasText("Bauchumfang") and hasText("3,0 cm weniger seit Start")).assertExists()
+        compose.onNodeWithText("Neuen Wert eintragen").assertIsEnabled()
+        compose.onNodeWithText("Dein Gewicht").assertDoesNotExist()
+        compose.onNode(isRoot()).captureRoboImage(
+            "WeightReportScreenScreenshotTest.custom-measurement.png"
+        )
+    }
+
+    @Test
+    fun customValueCanBeTypedAndStepped() {
+        show(customReportState())
+        compose.onNodeWithText("Neuen Wert eintragen").performClick()
+        compose.onNode(isDialog()).assertExists()
+        dialogWeight("92,5 cm").assertIsDisplayed()
+        compose.onNodeWithContentDescription("0,1 cm addieren").assertIsDisplayed()
+
+        dialogWeight("92,5 cm").performClick()
+        compose.onNodeWithContentDescription("Wert in cm").performTextReplacement("93.1")
+        compose.onNodeWithContentDescription("Wert in cm").assertTextEquals("93,1")
+        compose.onNodeWithContentDescription("0,1 cm addieren").performClick()
+        compose.onNodeWithContentDescription("Wert in cm").assertTextEquals("93,2")
+        assertTrue(savedMeasurements.isEmpty())
+
+        compose.onNodeWithText("Übernehmen").performClick()
+        compose.onNode(isDialog()).assertDoesNotExist()
+        assertEquals(listOf(WaistId to 93.2), savedMeasurements)
+        assertTrue(savedWeights.isEmpty())
+    }
+
+    @Test
+    fun firstCustomValueStartsWithEmptyField() {
+        show(customReportState(entries = emptyList()))
+        compose.onNodeWithText("Neuen Wert eintragen").performClick()
+        compose.onNodeWithText("Übernehmen").assertIsNotEnabled()
+        compose.onNodeWithContentDescription("0,1 cm addieren").assertIsNotEnabled()
+        compose.onNodeWithContentDescription("Wert in cm").performTextReplacement("88,25")
+        compose.onNodeWithText("Übernehmen").assertIsNotEnabled()
+        compose.onNodeWithContentDescription("Wert in cm").performTextReplacement("88,2")
+        compose.onNodeWithText("Übernehmen").assertIsEnabled()
+        compose.onNode(isDialog()).captureRoboImage(
+            "WeightReportScreenScreenshotTest.custom-entry-first.png"
+        )
+        compose.onNodeWithText("Übernehmen").performClick()
+        assertEquals(listOf(WaistId to 88.2), savedMeasurements)
+    }
+
+    @Test
+    fun customHistoryRowMenuDeletesValue() {
+        show(customReportState())
+        compose.onNode(hasScrollAction()).performScrollToNode(hasText("Mi, 18. Nov."))
+        compose.onNodeWithText("Mi, 18. Nov.").performClick()
+        compose.onNodeWithText("Löschen").performClick()
+        assertEquals(listOf(WaistId to LocalDate.parse("2026-11-18")), deletedEntries)
+    }
+
+    @Test
+    fun selectorOpensPickerAndSelectsValue() {
+        show(customReportState())
+        compose.onNodeWithContentDescription("Körperwert wählen, angezeigt: Bauchumfang").performClick()
+        compose.onNodeWithText("Körperwert wählen").assertExists()
+        compose.onNodeWithText("Brustumfang").performClick()
+        assertEquals(listOf<Long?>(ChestId), selections)
+    }
+
+    @Test
+    fun measurementPicker() {
+        showComposable {
+            MeasurementPickerContent(
+                options = PickerOptions,
+                selectedTypeId = WaistId,
+                today = LocalDate.parse("2026-12-04"),
+                editing = false,
+                onEditingChange = {},
+                onSelect = {},
+                onAdd = {},
+                onEdit = {},
+                onMove = { _, _ -> },
+            )
+        }
+        compose.onNode(isRoot()).captureRoboImage("WeightReportScreenScreenshotTest.measurement-picker.png")
+    }
+
+    @Test
+    fun measurementPickerEditing() {
+        val moves = mutableListOf<Pair<Long, Int>>()
+        showComposable {
+            MeasurementPickerContent(
+                options = PickerOptions,
+                selectedTypeId = WaistId,
+                today = LocalDate.parse("2026-12-04"),
+                editing = true,
+                onEditingChange = {},
+                onSelect = {},
+                onAdd = {},
+                onEdit = {},
+                onMove = { id, offset -> moves += id to offset },
+            )
+        }
+        compose.onNodeWithContentDescription("Bauchumfang nach oben").assertIsNotEnabled()
+        compose.onNodeWithContentDescription("Oberschenkel nach unten").assertIsNotEnabled()
+        compose.onNodeWithContentDescription("Brustumfang nach oben").performClick()
+        assertEquals(listOf(ChestId to -1), moves)
+        compose.onNode(isRoot()).captureRoboImage(
+            "WeightReportScreenScreenshotTest.measurement-picker-editing.png"
+        )
+    }
+
+    @Test
+    fun typeDialogCreatesMeasurement() {
+        val saved = mutableListOf<Pair<String, String>>()
+        showComposable {
+            BodyMeasurementTypeDialog(existing = null, onDismiss = {}, onSave = { name, unit -> saved += name to unit })
+        }
+        compose.onNodeWithText("Anlegen").assertIsNotEnabled()
+        compose.onAllNodes(hasSetTextAction())[0].performTextReplacement("Bauchumfang")
+        compose.onNodeWithText("Anlegen").assertIsEnabled()
+        compose.mainClock.advanceTimeBy(1_000)
+        compose.onNode(isDialog()).captureRoboImage("WeightReportScreenScreenshotTest.type-dialog.png")
+        compose.onNodeWithText("mm").performClick()
+        compose.onNodeWithText("Anlegen").performClick()
+        assertEquals(listOf("Bauchumfang" to "mm"), saved)
+    }
+
+    @Test
+    fun deletingTypeAsksFirst() {
+        val deleted = mutableListOf<Unit>()
+        showComposable {
+            BodyMeasurementTypeDialog(
+                existing = PickerOptions[1],
+                onDismiss = {},
+                onSave = { _, _ -> },
+                onDelete = { deleted += Unit },
+            )
+        }
+        compose.onNodeWithText("Körperwert löschen").performClick()
+        assertTrue(deleted.isEmpty())
+        compose.onNodeWithText("Der Körperwert und alle 6 eingetragenen Werte werden entfernt.").assertExists()
+        compose.onNodeWithText("Löschen").performClick()
+        assertEquals(1, deleted.size)
+    }
+
     @Composable
     private fun WeightReportGolden() {
         MaterialTheme {
@@ -323,12 +487,55 @@ class WeightReportScreenScreenshotTest {
                     onHealthConnectClick = {},
                     onToggleHidden = { id, hidden -> toggledHidden += id to hidden },
                     modifier = Modifier.fillMaxSize(),
+                    onSelectMeasurement = { selections += it },
+                    onCreateMeasurementType = { name, unit -> createdTypes += name to unit },
+                    onSaveMeasurementValue = { id, value -> savedMeasurements += id to value },
+                    onDeleteMeasurementEntry = { id, date -> deletedEntries += id to date },
                 )
             }
         }
     }
 
     private companion object {
+        const val WaistId = 1L
+        const val ChestId = 2L
+
+        val WaistEntries =
+            listOf(
+                "2026-12-04" to 92.5, "2026-11-25" to 92.9, "2026-11-18" to 93.2,
+                "2026-10-21" to 93.9, "2026-09-02" to 94.6, "2026-07-01" to 95.5,
+            ).map { (date, value) ->
+                BodyMeasurementEntry(WaistId, LocalDate.parse(date), value, Instant.parse("${date}T07:00:00Z"))
+            }
+
+        val PickerOptions =
+            listOf(
+                MeasurementOption(null, "Gewicht", "kg", 79.8, LocalDate.parse("2026-12-04"), 40),
+                MeasurementOption(WaistId, "Bauchumfang", "cm", 92.5, LocalDate.parse("2026-12-04"), 6),
+                MeasurementOption(ChestId, "Brustumfang", "cm", 104.0, LocalDate.parse("2026-11-28"), 3),
+                MeasurementOption(3L, "Bundumfang", "cm", 88.0, LocalDate.parse("2026-11-28"), 2),
+                MeasurementOption(4L, "Oberarm", "cm", null, null, 0),
+                MeasurementOption(5L, "Oberschenkel", "cm", 58.0, LocalDate.parse("2026-11-21"), 1),
+            )
+
+        fun customReportState(entries: List<BodyMeasurementEntry> = WaistEntries): WeightReportUiState {
+            val waist =
+                MeasurementOption(
+                    WaistId,
+                    "Bauchumfang",
+                    "cm",
+                    entries.firstOrNull()?.value,
+                    entries.firstOrNull()?.date,
+                    entries.size,
+                )
+            return reportState().copy(
+                today = LocalDate.parse("2026-12-04"),
+                measurementOptions = listOf(PickerOptions[0], waist, PickerOptions[2]),
+                selectedMeasurement = waist,
+                measurementEntries = entries,
+            )
+        }
+
         fun reportState() =
             WeightReportUiState(
                 entries = WeightEntries,

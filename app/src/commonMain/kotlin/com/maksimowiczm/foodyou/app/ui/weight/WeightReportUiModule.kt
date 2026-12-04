@@ -11,6 +11,7 @@ fun Module.weightReport() {
             basalMetabolicRateProfileRepository = get(),
             healthConnectWeightSync = get(),
             settingsRepository = userPreferencesRepository(),
+            bodyMeasurementRepository = get(),
         )
     }
 }

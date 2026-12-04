@@ -13,17 +13,23 @@ import com.maksimowiczm.foodyou.settings.domain.entity.HomeCard
 import com.maksimowiczm.foodyou.settings.domain.entity.NutrientsOrder
 import com.maksimowiczm.foodyou.settings.domain.entity.Settings
 import com.maksimowiczm.foodyou.weight.HealthConnectWeightSync
+import com.maksimowiczm.foodyou.weight.domain.entity.BodyMeasurementEntry
+import com.maksimowiczm.foodyou.weight.domain.entity.BodyMeasurementType
 import com.maksimowiczm.foodyou.weight.domain.entity.DailyWeightEntry
 import com.maksimowiczm.foodyou.weight.domain.entity.WeightGoal
+import com.maksimowiczm.foodyou.weight.domain.repository.BodyMeasurementRepository
 import com.maksimowiczm.foodyou.weight.domain.repository.WeightRepository
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertNull
 import kotlin.time.Instant
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.flowOf
+import kotlinx.coroutines.flow.launchIn
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.test.UnconfinedTestDispatcher
 import kotlinx.coroutines.test.advanceUntilIdle
 import kotlinx.coroutines.test.resetMain
@@ -98,13 +104,84 @@ class WeightReportViewModelTest {
         }
     }
 
-    private fun createViewModel(repository: WeightRepository, sync: HealthConnectWeightSync) =
+    @Test
+    fun creatingMeasurementSelectsItAndDeletingFallsBackToWeight() = runTest {
+        Dispatchers.setMain(UnconfinedTestDispatcher(testScheduler))
+        val bodyMeasurements = FakeBodyMeasurementRepository()
+        val viewModel =
+            createViewModel(FakeWeightRepository(null), FakeWeightSync(), bodyMeasurements)
+        try {
+            viewModel.state.launchIn(viewModel.viewModelScope)
+            advanceUntilIdle()
+            assertEquals(listOf("Gewicht"), viewModel.state.value.measurementOptions.map { it.name })
+            assertNull(viewModel.state.value.selectedMeasurement)
+
+            viewModel.createMeasurementType("Bauchumfang", "cm")
+            advanceUntilIdle()
+            val selected = viewModel.state.value.selectedMeasurement
+            assertEquals("Bauchumfang", selected?.name)
+            assertEquals(listOf("Gewicht", "Bauchumfang"), viewModel.state.value.measurementOptions.map { it.name })
+
+            viewModel.setMeasurementValue(selected!!.typeId!!, 92.5)
+            advanceUntilIdle()
+            assertEquals(listOf(92.5), viewModel.state.value.measurementEntries.map { it.value })
+            assertEquals(92.5, viewModel.state.value.selectedMeasurement?.latestValue)
+
+            viewModel.deleteMeasurementType(selected.typeId!!)
+            advanceUntilIdle()
+            assertNull(viewModel.state.value.selectedMeasurement)
+            assertEquals(emptyList(), viewModel.state.value.measurementEntries)
+            assertEquals(listOf("Gewicht"), viewModel.state.value.measurementOptions.map { it.name })
+        } finally {
+            viewModel.viewModelScope.cancel()
+            Dispatchers.resetMain()
+        }
+    }
+
+    private fun createViewModel(
+        repository: WeightRepository,
+        sync: HealthConnectWeightSync,
+        bodyMeasurements: BodyMeasurementRepository = FakeBodyMeasurementRepository(),
+    ) =
         WeightReportViewModel(
             repository = repository,
             basalMetabolicRateProfileRepository = FakeBmrRepository(),
             healthConnectWeightSync = sync,
             settingsRepository = FakeSettingsRepository(),
+            bodyMeasurementRepository = bodyMeasurements,
         )
+}
+
+private class FakeBodyMeasurementRepository : BodyMeasurementRepository {
+    private val types = MutableStateFlow<List<BodyMeasurementType>>(emptyList())
+    private val entries = MutableStateFlow<List<BodyMeasurementEntry>>(emptyList())
+
+    override fun observeTypes(): Flow<List<BodyMeasurementType>> = types
+
+    override fun observeEntries(): Flow<Map<Long, List<BodyMeasurementEntry>>> =
+        entries.map { list -> list.groupBy { it.typeId } }
+
+    override suspend fun createType(name: String, unit: String): Long {
+        val id = types.value.size + 1L
+        types.value += BodyMeasurementType(id, name, unit, types.value.size)
+        return id
+    }
+
+    override suspend fun updateType(id: Long, name: String, unit: String) = Unit
+
+    override suspend fun deleteType(id: Long) {
+        types.value = types.value.filterNot { it.id == id }
+        entries.value = entries.value.filterNot { it.typeId == id }
+    }
+
+    override suspend fun moveType(id: Long, offset: Int) = Unit
+
+    override suspend fun upsertToday(typeId: Long, value: Double) {
+        entries.value +=
+            BodyMeasurementEntry(typeId, LocalDate(2026, 12, 4), value, Instant.parse("2026-12-04T08:00:00Z"))
+    }
+
+    override suspend fun deleteEntry(typeId: Long, date: LocalDate) = Unit
 }
 
 private class FakeWeightRepository(
