@@ -4,6 +4,7 @@ import androidx.compose.foundation.layout.imePadding
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.runtime.rememberCoroutineScope
+import com.maksimowiczm.foodyou.workout.domain.MAX_WORKOUT_MEDIA
 import com.maksimowiczm.foodyou.workout.domain.WorkoutMediaKind
 import kotlinx.coroutines.launch
 import org.jetbrains.compose.resources.getString
@@ -85,6 +86,7 @@ fun WorkoutExerciseEditorScreen(
     var showLinkDialog by rememberSaveable { mutableStateOf(false) }
     val pickMedia =
         rememberPickWorkoutMedia(
+            maxItems = (MAX_WORKOUT_MEDIA - form.media.size).coerceAtLeast(1),
             onPicked = viewModel::addMedia,
             onError = { reason -> scope.launch { snackbar.showSnackbar(getString(reason.pickErrorText())) } },
         )

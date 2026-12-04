@@ -6,6 +6,7 @@ import android.graphics.drawable.Animatable
 import android.graphics.drawable.AnimatedImageDrawable
 import android.graphics.drawable.Drawable
 import android.media.MediaPlayer
+import android.net.Uri
 import android.view.Surface
 import android.view.TextureView
 import android.widget.ImageView
@@ -287,6 +288,7 @@ private class VideoLoop(
 
 @Composable
 internal actual fun rememberPickWorkoutMedia(
+    maxItems: Int,
     onPicked: (String) -> Unit,
     onError: (WorkoutMediaImport) -> Unit,
 ): (WorkoutMediaKind) -> Unit {
@@ -294,24 +296,41 @@ internal actual fun rememberPickWorkoutMedia(
     val scope = rememberCoroutineScope()
     val currentOnPicked by rememberUpdatedState(onPicked)
     val currentOnError by rememberUpdatedState(onError)
-    val launcher =
-        rememberLauncherForActivityResult(ActivityResultContracts.PickVisualMedia()) { uri ->
-            if (uri == null) return@rememberLauncherForActivityResult
+    // Imports one after another so the media keep the order they were picked in; the first
+    // failure is reported once, the files that worked are still added.
+    val import: (List<Uri>) -> Unit = { uris ->
+        if (uris.isNotEmpty()) {
             scope.launch {
-                when (val result = importWorkoutMedia(context.applicationContext, uri)) {
-                    is WorkoutMediaImport.Success -> currentOnPicked(result.mediaPath)
-                    else -> currentOnError(result)
+                var firstError: WorkoutMediaImport? = null
+                uris.forEach { uri ->
+                    when (val result = importWorkoutMedia(context.applicationContext, uri)) {
+                        is WorkoutMediaImport.Success -> currentOnPicked(result.mediaPath)
+                        else -> if (firstError == null) firstError = result
+                    }
                 }
+                firstError?.let(currentOnError)
             }
         }
-    return remember(launcher) {
+    }
+    val single =
+        rememberLauncherForActivityResult(ActivityResultContracts.PickVisualMedia()) { uri ->
+            import(listOfNotNull(uri))
+        }
+    // The multiple picker needs room for at least two; its limit follows the free slots.
+    val multiple =
+        rememberLauncherForActivityResult(
+            ActivityResultContracts.PickMultipleVisualMedia(maxItems.coerceAtLeast(2))
+        ) { uris -> import(uris) }
+    val currentMaxItems by rememberUpdatedState(maxItems)
+    return remember(single, multiple) {
         { kind ->
             val type =
                 when (kind) {
                     WorkoutMediaKind.Gif -> ActivityResultContracts.PickVisualMedia.SingleMimeType("image/gif")
                     WorkoutMediaKind.Video -> ActivityResultContracts.PickVisualMedia.VideoOnly
                 }
-            launcher.launch(PickVisualMediaRequest(type))
+            val request = PickVisualMediaRequest(type)
+            if (currentMaxItems >= 2) multiple.launch(request) else single.launch(request)
         }
     }
 }

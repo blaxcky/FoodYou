@@ -17,11 +17,13 @@ internal expect fun WorkoutExerciseMedia(
 )
 
 /**
- * Returns an action that lets the user pick a GIF or a video from the phone. [onPicked] receives
- * the stored file name; [onError] receives why the chosen file could not be added.
+ * Returns an action that lets the user pick up to [maxItems] GIFs or videos from the phone at
+ * once. [onPicked] receives each stored file name in the picked order; [onError] receives why
+ * the first file that failed could not be added.
  */
 @Composable
 internal expect fun rememberPickWorkoutMedia(
+    maxItems: Int,
     onPicked: (String) -> Unit,
     onError: (WorkoutMediaImport) -> Unit,
 ): (WorkoutMediaKind) -> Unit
