@@ -1,6 +1,5 @@
 package com.maksimowiczm.foodyou.app.ui.weight
 
-import com.maksimowiczm.foodyou.weight.domain.entity.DailyWeightEntry
 import kotlin.math.abs
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -8,7 +7,6 @@ import kotlin.test.assertFalse
 import kotlin.test.assertNotNull
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
-import kotlin.time.Instant
 import kotlinx.datetime.LocalDate
 
 class WeightChartModelTest {
@@ -21,7 +19,7 @@ class WeightChartModelTest {
         val model = assertNotNull(buildWeightChartModel(entries, WeightChartRange.OneMonth, today, null))
 
         assertTrue(model.trend.size > 2)
-        assertTrue(model.trend.all { abs(it.weightKg - 100.0) < 1e-9 })
+        assertTrue(model.trend.all { abs(it.value - 100.0) < 1e-9 })
     }
 
     @Test
@@ -125,12 +123,5 @@ class WeightChartModelTest {
         assertTrue(year.ticks.size in 4..6)
     }
 
-    private fun entry(date: LocalDate, weightKg: Double) =
-        DailyWeightEntry(
-            date = date,
-            weightKg = weightKg,
-            measuredAt = Instant.parse("${date}T06:00:00Z"),
-            healthConnectRecordId = null,
-            isFoodYouRecord = true,
-        )
+    private fun entry(date: LocalDate, weightKg: Double) = ChartPoint(date = date, value = weightKg)
 }

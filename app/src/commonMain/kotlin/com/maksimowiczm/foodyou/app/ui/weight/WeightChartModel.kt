@@ -1,6 +1,5 @@
 package com.maksimowiczm.foodyou.app.ui.weight
 
-import com.maksimowiczm.foodyou.weight.domain.entity.DailyWeightEntry
 import kotlin.math.ceil
 import kotlin.math.exp
 import kotlin.math.floor
@@ -19,7 +18,10 @@ internal enum class WeightChartRange(val shortLabel: String, val label: String, 
     All("Alle", "Gesamter Zeitraum", null),
 }
 
-internal data class WeightChartSample(val epochDay: Double, val weightKg: Double)
+/** One measured value on one day; the chart is shared by weight and custom body measurements. */
+internal data class ChartPoint(val date: LocalDate, val value: Double)
+
+internal data class WeightChartSample(val epochDay: Double, val value: Double)
 
 internal data class WeightChartModel(
     val startDate: LocalDate,
@@ -28,7 +30,7 @@ internal data class WeightChartModel(
     val maxWeightKg: Double,
     /** Grid line values from top to bottom. */
     val gridWeightsKg: List<Double>,
-    val measurements: List<DailyWeightEntry>,
+    val measurements: List<ChartPoint>,
     /** Smoothed weight at each measurement in range; empty when there is nothing to connect. */
     val trend: List<WeightChartSample>,
     val showsTarget: Boolean,
@@ -53,7 +55,7 @@ private val GridSteps = listOf(0.5, 1.0, 2.0, 2.5, 5.0, 10.0, 20.0, 25.0, 50.0)
  * the range start, so the curve does not restart at the left edge.
  */
 internal fun buildWeightChartModel(
-    entries: List<DailyWeightEntry>,
+    entries: List<ChartPoint>,
     range: WeightChartRange,
     today: LocalDate,
     targetWeightKg: Double?,
@@ -76,7 +78,7 @@ internal fun buildWeightChartModel(
             }
         }
 
-    val values = visible.map { it.weightKg } + trend.map { it.weightKg }
+    val values = visible.map { it.value } + trend.map { it.value }
     var low = values.min()
     var high = values.max()
     val showsTarget =
@@ -116,7 +118,7 @@ internal fun buildWeightChartModel(
  * gaps: a single outlier next to normal days is damped, isolated measurements keep their weight.
  */
 internal fun smoothedWeightAt(
-    entries: List<DailyWeightEntry>,
+    entries: List<ChartPoint>,
     epochDay: Double,
     sigmaDays: Double,
 ): Double? {
@@ -128,7 +130,7 @@ internal fun smoothedWeightAt(
         if (distance > -cutoff && distance < cutoff) {
             val weight = exp(-(distance * distance) / (2 * sigmaDays * sigmaDays))
             weightSum += weight
-            valueSum += weight * entry.weightKg
+            valueSum += weight * entry.value
         }
     }
     return if (weightSum > 1e-6) valueSum / weightSum else null

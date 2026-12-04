@@ -67,6 +67,8 @@ import com.maksimowiczm.foodyou.fooddiary.infrastructure.room.MeasurementEntity
 import com.maksimowiczm.foodyou.sponsorship.infrastructure.room.SponsorshipDatabase
 import com.maksimowiczm.foodyou.sponsorship.infrastructure.room.SponsorshipEntity
 import com.maksimowiczm.foodyou.weight.WeightDatabase
+import com.maksimowiczm.foodyou.weight.infrastructure.room.BodyMeasurementEntryEntity
+import com.maksimowiczm.foodyou.weight.infrastructure.room.BodyMeasurementTypeEntity
 import com.maksimowiczm.foodyou.weight.infrastructure.room.DailyWeightEntryEntity
 
 @Database(
@@ -106,6 +108,8 @@ import com.maksimowiczm.foodyou.weight.infrastructure.room.DailyWeightEntryEntit
             WorkoutExerciseEntity::class,
             WorkoutEntryEntity::class,
             WorkoutMilestoneEntity::class,
+            BodyMeasurementTypeEntity::class,
+            BodyMeasurementEntryEntity::class,
         ],
     views = [RecipeAllIngredientsView::class, LatestMeasurementSuggestion::class],
     version = FoodYouDatabase.VERSION,
@@ -186,7 +190,7 @@ abstract class FoodYouDatabase :
     abstract val workoutDao: WorkoutDao
 
     companion object {
-        const val VERSION = 58
+        const val VERSION = 59
 
         private val migrations: List<Migration> =
             listOf(
@@ -230,6 +234,7 @@ abstract class FoodYouDatabase :
                 FddbHtmlEntityCleanupMigration,
                 WorkoutMigration,
                 WorkoutMediaMigration,
+                BodyMeasurementMigration,
             )
 
         fun Builder<FoodYouDatabase>.buildDatabase(
@@ -763,5 +768,17 @@ internal object WorkoutMigration : Migration(56, 57) {
 internal object WorkoutMediaMigration : Migration(57, 58) {
     override fun migrate(connection: SQLiteConnection) {
         connection.execSQL("ALTER TABLE `WorkoutExercise` ADD COLUMN `mediaPath` TEXT")
+    }
+}
+
+/** Adds user-defined body measurements such as waist circumference, one value per type and day. */
+internal object BodyMeasurementMigration : Migration(58, 59) {
+    override fun migrate(connection: SQLiteConnection) {
+        connection.execSQL(
+            "CREATE TABLE IF NOT EXISTS `BodyMeasurementType` (`id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, `name` TEXT NOT NULL, `unit` TEXT NOT NULL, `sortOrder` INTEGER NOT NULL, `createdEpochSeconds` INTEGER NOT NULL)"
+        )
+        connection.execSQL(
+            "CREATE TABLE IF NOT EXISTS `BodyMeasurementEntry` (`typeId` INTEGER NOT NULL, `dateEpochDay` INTEGER NOT NULL, `value` REAL NOT NULL, `measuredEpochSeconds` INTEGER NOT NULL, PRIMARY KEY(`typeId`, `dateEpochDay`), FOREIGN KEY(`typeId`) REFERENCES `BodyMeasurementType`(`id`) ON UPDATE NO ACTION ON DELETE CASCADE )"
+        )
     }
 }

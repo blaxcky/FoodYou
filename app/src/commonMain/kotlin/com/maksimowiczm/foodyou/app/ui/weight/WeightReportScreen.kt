@@ -188,7 +188,14 @@ internal fun WeightReportContent(
     val today = state.today ?: state.entries.maxOfOrNull { it.date }
     val chartModel =
         remember(state.entries, chartRange, today, state.targetWeightKg) {
-            today?.let { buildWeightChartModel(state.entries, chartRange, it, state.targetWeightKg) }
+            today?.let {
+                buildWeightChartModel(
+                    state.entries.map { entry -> ChartPoint(entry.date, entry.weightKg) },
+                    chartRange,
+                    it,
+                    state.targetWeightKg,
+                )
+            }
         }
 
     Scaffold(modifier = modifier, containerColor = ReportBackground) { paddingValues ->
@@ -493,13 +500,13 @@ private fun WeightChartCanvas(
             drawCircle(
                 color = ReportMeasurementDot,
                 radius = 3.dp.toPx(),
-                center = Offset(x(entry.date.toEpochDays().toDouble()), y(entry.weightKg)),
+                center = Offset(x(entry.date.toEpochDays().toDouble()), y(entry.value)),
             )
         }
 
         if (model.trend.size >= 2) {
             drawPath(
-                path = monotoneCurve(model.trend.map { Offset(x(it.epochDay), y(it.weightKg)) }),
+                path = monotoneCurve(model.trend.map { Offset(x(it.epochDay), y(it.value)) }),
                 color = ReportPrimary,
                 style = Stroke(width = 3.5.dp.toPx(), cap = StrokeCap.Round, join = StrokeJoin.Round),
             )
@@ -508,7 +515,7 @@ private fun WeightChartCanvas(
         selectedIndex
             ?.let { model.measurements.getOrNull(it) }
             ?.let { entry ->
-                val center = Offset(x(entry.date.toEpochDays().toDouble()), y(entry.weightKg))
+                val center = Offset(x(entry.date.toEpochDays().toDouble()), y(entry.value))
                 drawLine(
                     color = ReportMutedText.copy(alpha = 0.5f),
                     start = Offset(center.x, plotTop),
@@ -521,7 +528,7 @@ private fun WeightChartCanvas(
                 drawChartTooltip(
                     text =
                         textMeasurer.measure(
-                            "${formatShortDate(entry.date)} · ${formatWeight(entry.weightKg)}",
+                            "${formatShortDate(entry.date)} · ${formatWeight(entry.value)}",
                             tooltipStyle,
                         ),
                     anchor = center,
@@ -1290,7 +1297,7 @@ private fun WeightChartModel.nearestMeasurementIndex(x: Float, plotLeft: Float, 
     }
 
 private fun chartDescription(model: WeightChartModel, range: WeightChartRange): String {
-    val weights = model.measurements.map { it.weightKg }
+    val weights = model.measurements.map { it.value }
     return "Gewichtsverlauf, ${range.label}: ${weights.size} Messungen zwischen " +
         "${formatWeight(weights.minOrNull())} und ${formatWeight(weights.maxOrNull())}"
 }
