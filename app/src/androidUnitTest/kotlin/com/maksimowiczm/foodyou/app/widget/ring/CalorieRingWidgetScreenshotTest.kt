@@ -69,6 +69,13 @@ class CalorieRingWidgetScreenshotTest {
     @Test fun wideLightNormal() = capture("wide", 400, 150, night = false, case = "normal", model = normal())
     @Test fun midLightNormal() = capture("mid", 300, 190, night = false, case = "normal", model = normal())
 
+    @Test
+    fun cellLightNoOptimized() =
+        capture("cell", 320, 170, night = false, case = "no-optimized", model = noOptimized())
+    @Test
+    fun tallLightNoOptimized() =
+        capture("tall", 320, 240, night = false, case = "no-optimized", model = noOptimized())
+
     /** High-resolution capture that doubles as the widget picker preview image. */
     @Test
     fun previewImage() {
@@ -124,6 +131,10 @@ class CalorieRingWidgetScreenshotTest {
         root.layout(0, 0, widthPx, heightPx)
         return root
     }
+
+    private fun noOptimized() =
+        normal()
+            .copy(optimizedGoalKcal = null, optimizedLeftKcal = null, optimizedGoalEnabled = false)
 
     private fun normal() =
         calorieWidgetModel(

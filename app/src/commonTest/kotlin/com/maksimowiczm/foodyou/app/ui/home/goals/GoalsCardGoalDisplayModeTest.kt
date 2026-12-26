@@ -420,4 +420,31 @@ class GoalsCardGoalDisplayModeTest {
             ),
         )
     }
+
+    @Test
+    fun optimizedGoalTurnedOffLeavesNormalAndDiet() {
+        assertEquals(
+            listOf(GoalDisplayMode.Normal, GoalDisplayMode.Diet),
+            availableGoalDisplayModes(
+                currentWeek = true,
+                dietEnergyDeficitKcal = 550.0,
+                optimizedGoalEnabled = false,
+            ),
+        )
+    }
+
+    @Test
+    fun storedOptimizedModeShowsDietWhenTurnedOffOrNormalWithoutDiet() {
+        for ((deficit, expected) in
+            listOf(550.0 to GoalDisplayMode.Diet, null to GoalDisplayMode.Normal)) {
+            assertEquals(
+                expected,
+                SettingsGoalDisplayMode.Optimized.selectedGoalDisplayMode(
+                    currentWeek = true,
+                    dietEnergyDeficitKcal = deficit,
+                    optimizedGoalEnabled = false,
+                ),
+            )
+        }
+    }
 }

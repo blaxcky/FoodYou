@@ -104,6 +104,7 @@ internal class DataStoreSettingsRepository(dataStore: DataStore<Preferences>) :
             goalGaugeCapMarkerStyle = this.getGoalGaugeCapMarkerStyle(),
             weeklyGoalBalancing = this.getWeeklyGoalBalancing(),
             weeklyChartEnabled = this[SettingsPreferencesKeys.weeklyChartEnabled] ?: true,
+            optimizedGoalEnabled = this[SettingsPreferencesKeys.optimizedGoalEnabled] ?: true,
             goalGaugeSizePercent =
                 (this[SettingsPreferencesKeys.goalGaugeSizePercent] ?: DEFAULT_GOAL_GAUGE_SIZE_PERCENT)
                     .coerceIn(GOAL_GAUGE_SIZE_PERCENT_RANGE),
@@ -217,6 +218,7 @@ internal class DataStoreSettingsRepository(dataStore: DataStore<Preferences>) :
         this[SettingsPreferencesKeys.goalGaugeCapMarkerStyle] = updated.goalGaugeCapMarkerStyle.name
         setWeeklyGoalBalancing(updated.weeklyGoalBalancing)
         this[SettingsPreferencesKeys.weeklyChartEnabled] = updated.weeklyChartEnabled
+        this[SettingsPreferencesKeys.optimizedGoalEnabled] = updated.optimizedGoalEnabled
         this[SettingsPreferencesKeys.goalGaugeSizePercent] =
             updated.goalGaugeSizePercent.coerceIn(GOAL_GAUGE_SIZE_PERCENT_RANGE)
         this[SettingsPreferencesKeys.goalGaugeStrokeWidthPercent] =
@@ -592,6 +594,7 @@ private object SettingsPreferencesKeys {
     val weeklyDetailsStyle = stringPreferencesKey("settings:weeklyDetailsStyle")
     val goalGaugeCapMarkerStyle = stringPreferencesKey("settings:goalGaugeCapMarkerStyle")
     val weeklyChartEnabled = booleanPreferencesKey("settings:weeklyChartEnabled")
+    val optimizedGoalEnabled = booleanPreferencesKey("settings:optimizedGoalEnabled")
     val weeklyGoalBalancing = stringPreferencesKey("settings:weeklyGoalBalancing")
     val weeklyGoalBalancingPausedWeekStartEpochDay =
         longPreferencesKey("settings:weeklyGoalBalancingPausedWeekStartEpochDay")

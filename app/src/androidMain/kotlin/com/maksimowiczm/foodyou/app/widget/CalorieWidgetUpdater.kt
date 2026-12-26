@@ -117,6 +117,7 @@ internal class CalorieWidgetUpdater(
             previousDays = previousDays,
             plannedFutureDays = plannedFutureDays,
             weeklyBalancingEnabled = weeklyBalancingEnabled,
+            optimizedGoalEnabled = settings.optimizedGoalEnabled,
             maxEnergyDeficitKcal = settings.maxEnergyDeficitKcal,
             minEnergyDeficitKcal = settings.minEnergyDeficitKcal,
             markerGapDegrees = settings.widgetGaugeMarkerGapDegrees,
@@ -186,6 +187,10 @@ private fun RemoteViews.setValues(context: Context, model: CalorieWidgetModel) {
         cardId = R.id.widget_calories_left_normal_card,
         valueId = R.id.widget_calories_left_normal,
         value = model.normalLeftKcal,
+    )
+    setViewVisibility(
+        R.id.widget_calories_left_optimized_card,
+        if (model.optimizedGoalEnabled) View.VISIBLE else View.GONE,
     )
     if (model.optimizedLeftKcal == null) {
         setInt(

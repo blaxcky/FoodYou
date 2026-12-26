@@ -83,6 +83,8 @@ data class Settings(
     val goalGaugeCapMarkerStyle: GoalGaugeCapMarkerStyle = GoalGaugeCapMarkerStyle.Teardrop,
     /** Whether a day's calorie goal is adjusted so the week's goal can still be met. */
     val weeklyGoalBalancing: WeeklyGoalBalancing = WeeklyGoalBalancing.Enabled,
+    /** Whether the optimized calorie goal is offered at all; the diet goal does not depend on it. */
+    val optimizedGoalEnabled: Boolean = true,
 ) : UserPreferences
 
 /**

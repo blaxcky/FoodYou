@@ -22,6 +22,7 @@ internal object CalorieRingWidgetState {
     val normalLeftKcal = intPreferencesKey("normal_left_kcal")
     val optimizedGoalKcal = intPreferencesKey("optimized_goal_kcal")
     val optimizedLeftKcal = intPreferencesKey("optimized_left_kcal")
+    val optimizedGoalEnabled = booleanPreferencesKey("optimized_goal_enabled")
     val dietGoalConfigured = booleanPreferencesKey("diet_goal_configured")
     val dietGoalKcal = intPreferencesKey("diet_goal_kcal")
     val dietLeftKcal = intPreferencesKey("diet_left_kcal")
@@ -39,6 +40,7 @@ internal fun MutablePreferences.write(model: CalorieWidgetModel) {
     this[CalorieRingWidgetState.normalLeftKcal] = model.normalLeftKcal
     setOrRemove(CalorieRingWidgetState.optimizedGoalKcal, model.optimizedGoalKcal)
     setOrRemove(CalorieRingWidgetState.optimizedLeftKcal, model.optimizedLeftKcal)
+    this[CalorieRingWidgetState.optimizedGoalEnabled] = model.optimizedGoalEnabled
     this[CalorieRingWidgetState.dietGoalConfigured] = model.dietGoalConfigured
     setOrRemove(CalorieRingWidgetState.dietGoalKcal, model.dietGoalKcal)
     setOrRemove(CalorieRingWidgetState.dietLeftKcal, model.dietLeftKcal)
@@ -70,6 +72,7 @@ internal fun Preferences.toCalorieWidgetModel(): CalorieWidgetModel? {
                 ?: (dietGoalKcal != null || dietLeftKcal != null),
         dietGoalKcal = dietGoalKcal,
         dietLeftKcal = dietLeftKcal,
+        optimizedGoalEnabled = this[CalorieRingWidgetState.optimizedGoalEnabled] ?: true,
         markerGapDegrees =
             this[CalorieRingWidgetState.markerGapDegrees] ?: DEFAULT_GOAL_GAUGE_MARKER_GAP_DEGREES,
         capMarkerStyle =

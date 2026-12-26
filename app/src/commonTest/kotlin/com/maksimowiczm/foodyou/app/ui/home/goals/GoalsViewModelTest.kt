@@ -101,6 +101,29 @@ class GoalsViewModelTest {
     }
 
     @Test
+    fun turningOptimizedGoalOffKeepsTheOtherGoalsAndTheSavedMode() = runViewModelTest {
+        val repository =
+            InMemoryPreferencesRepository(
+                defaultSettings()
+                    .copy(goalDisplayMode = GoalDisplayMode.Optimized, dietEnergyDeficitKcal = 500.0)
+            )
+        val model = createViewModel(settingsRepository = repository)
+        model.setDate(Today)
+        val original = model.model.first { it != null }!!
+
+        repository.update { copy(optimizedGoalEnabled = false) }
+        val off = model.model.first { it?.optimizedGoalEnabled == false }!!
+
+        assertEquals(CardGoalDisplayMode.Diet, off.goalDisplayMode)
+        assertEquals(
+            original.goalDisplaySummaries.filter { it.mode != CardGoalDisplayMode.Optimized },
+            off.goalDisplaySummaries,
+        )
+        assertEquals(GoalDisplayMode.Optimized, repository.observe().first().goalDisplayMode)
+        model.viewModelScope.cancel()
+    }
+
+    @Test
     fun setDatePreloadsWeekModelWithoutUiCollector() = runViewModelTest {
         val viewModel = createViewModel()
 

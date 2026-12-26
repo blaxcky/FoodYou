@@ -93,6 +93,58 @@ class GoalsCardScreenshotTest {
     }
 
     @Test
+    fun optimizedGoalTurnedOff() {
+        captureGoalsCard(
+            filePath = "GoalsCardScreenshotTest.optimized-off.png",
+            height = 500,
+            fixture =
+                SupplementalFixture.copy(
+                    goalDisplayMode = GoalDisplayMode.Diet,
+                    goalDisplaySummaries =
+                        SupplementalFixture.goalDisplaySummaries.filter {
+                            it.mode != GoalDisplayMode.Optimized
+                        },
+                    optimizedGoalEnabled = false,
+                ),
+        )
+    }
+
+    @Test
+    fun settingsOptimizedGoalTurnedOff() {
+        captureRoboImage(
+            filePath = "GoalsCardScreenshotTest.settings-optimized-off.png",
+            roborazziComposeOptions = goalsCardOptions(width = 414, height = 1700),
+        ) {
+            EnergyFormatterProvider(EnergyFormatter.kilocalories) {
+                MaterialTheme {
+                    GoalsCardSettingsContent(
+                        onBack = {},
+                        preview =
+                            SettingsPreviewDay.copy(
+                                goalDisplaySummaries =
+                                    SettingsPreviewDay.goalDisplaySummaries.filter {
+                                        it.mode != GoalDisplayMode.Optimized
+                                    },
+                                optimizedGoalEnabled = false,
+                            ),
+                        goalCardModeSwitchingEnabled = true,
+                        supplementalGoalsEnabled = true,
+                        optimizedGoalEnabled = false,
+                        weeklyDetailsStyle = WeeklyDetailsStyle.DifferenceBars,
+                        weeklyChartEnabled = true,
+                        gaugeSizePercent = 100,
+                        onModeSwitchingChange = {},
+                        onSupplementalGoalsChange = {},
+                        onWeeklyDetailsStyleChange = {},
+                        onWeeklyChartChange = {},
+                        onGaugeSizeChange = {},
+                    )
+                }
+            }
+        }
+    }
+
+    @Test
     fun reference() {
         captureGoalsCard("GoalsCardScreenshotTest.reference.png", ReferenceFixture)
     }
@@ -897,6 +949,7 @@ class GoalsCardScreenshotTest {
                             goalDisplaySummaries = fixture.goalDisplaySummaries,
                             goalCardModeSwitchingEnabled = fixture.goalCardModeSwitchingEnabled,
                             supplementalGoalsEnabled = fixture.supplementalGoalsEnabled,
+                            optimizedGoalEnabled = fixture.optimizedGoalEnabled,
                             dietGoalDisplayModeEnabled = fixture.dietGoalDisplayModeEnabled,
                             proteins = fixture.proteins,
                             proteinsGoal = fixture.proteinsGoal,
@@ -963,6 +1016,7 @@ class GoalsCardScreenshotTest {
             defaultGoalDisplaySummaries(energyGoal),
         val goalCardModeSwitchingEnabled: Boolean = true,
         val supplementalGoalsEnabled: Boolean = true,
+        val optimizedGoalEnabled: Boolean = true,
         val dietGoalDisplayModeEnabled: Boolean = true,
         val proteins: Int,
         val proteinsGoal: Int,

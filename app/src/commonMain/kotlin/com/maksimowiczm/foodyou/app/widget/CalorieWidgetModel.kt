@@ -24,6 +24,8 @@ internal data class CalorieWidgetModel(
     val dietGoalConfigured: Boolean,
     val dietGoalKcal: Int?,
     val dietLeftKcal: Int?,
+    /** Off when the user turned the optimized goal off, so the widgets leave its place out. */
+    val optimizedGoalEnabled: Boolean = true,
     /** The least distance between goal markers on the gauge's ring, set for the widget alone. */
     val markerGapDegrees: Int = DEFAULT_GOAL_GAUGE_MARKER_GAP_DEGREES,
     /** How a goal off the gauge's ring is marked on its end cap, as on the goals card. */
@@ -41,6 +43,7 @@ internal fun calorieWidgetModel(
     previousDays: List<GoalEnergyOptimizationDay>,
     plannedFutureDays: List<GoalEnergyOptimizationDay> = emptyList(),
     weeklyBalancingEnabled: Boolean = true,
+    optimizedGoalEnabled: Boolean = true,
     maxEnergyDeficitKcal: Double? = null,
     minEnergyDeficitKcal: Double? = null,
     markerGapDegrees: Int = DEFAULT_GOAL_GAUGE_MARKER_GAP_DEGREES,
@@ -79,7 +82,7 @@ internal fun calorieWidgetModel(
             ?.let { baseGoalKcal - it } ?: baseGoalKcal
     val normalLeftKcal = roundedRemainingEnergyKcal(effectiveNormalGoalKcal, netEnergyKcal)
     val optimizedLeftKcal = roundedRemainingEnergyKcal(optimizedGoal, netEnergyKcal)
-    val showOptimized = optimizedLeftKcal != baseNormalLeftKcal
+    val showOptimized = optimizedGoalEnabled && optimizedLeftKcal != baseNormalLeftKcal
     val showDiet =
         dietGoal?.let {
             energyGoalDiffersFromBase(
@@ -102,6 +105,7 @@ internal fun calorieWidgetModel(
         dietGoalKcal = dietGoal?.takeIf { showDiet }?.let(::roundedEnergyKcal),
         dietLeftKcal =
             dietGoal?.takeIf { showDiet }?.let { roundedRemainingEnergyKcal(it, netEnergyKcal) },
+        optimizedGoalEnabled = optimizedGoalEnabled,
         markerGapDegrees = markerGapDegrees,
         capMarkerStyle = capMarkerStyle,
     )

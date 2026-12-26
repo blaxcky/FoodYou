@@ -94,6 +94,30 @@ class CalorieRingWidgetStateTest {
     }
 
     @Test
+    fun roundTripsOptimizedGoalTurnedOffAndDefaultsToOn() {
+        val model =
+            calorieWidgetModel(
+                today = LocalDate(2026, 9, 15),
+                eatenKcal = 1000.0,
+                burnedKcal = 0.0,
+                baseGoalKcal = 2000.0,
+                dietEnergyDeficitKcal = 300.0,
+                previousDays = emptyList(),
+                optimizedGoalEnabled = false,
+            )
+
+        assertEquals(
+            model,
+            mutablePreferencesOf().apply { write(model) }.toCalorieWidgetModel(),
+        )
+        assertTrue(
+            mutablePreferencesOf(CalorieRingWidgetState.date to "2026-09-15")
+                .toCalorieWidgetModel()!!
+                .optimizedGoalEnabled
+        )
+    }
+
+    @Test
     fun emptyStateHasNoModel() {
         assertNull(mutablePreferencesOf().toCalorieWidgetModel())
     }

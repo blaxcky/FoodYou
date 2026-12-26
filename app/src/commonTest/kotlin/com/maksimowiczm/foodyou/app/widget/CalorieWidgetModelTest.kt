@@ -26,6 +26,40 @@ class CalorieWidgetModelTest {
 
 
     @Test
+    fun optimizedGoalTurnedOffIsLeftOutWithoutChangingTheOtherGoals() {
+        fun model(optimizedGoalEnabled: Boolean) =
+            calorieWidgetModel(
+                today = LocalDate(2026, 7, 28),
+                eatenKcal = 1_000.0,
+                burnedKcal = 0.0,
+                baseGoalKcal = 2_000.0,
+                dietEnergyDeficitKcal = 500.0,
+                previousDays =
+                    listOf(
+                        GoalEnergyOptimizationDay(
+                            date = LocalDate(2026, 7, 27),
+                            consumedEnergyKcal = 2_600.0,
+                            baseEnergyGoalKcal = 2_000.0,
+                            burnedEnergyKcal = 0.0,
+                        )
+                    ),
+                optimizedGoalEnabled = optimizedGoalEnabled,
+            )
+
+        val on = model(optimizedGoalEnabled = true)
+        assertNotNull(on.optimizedGoalKcal)
+        assertNotNull(on.dietGoalKcal)
+        assertEquals(
+            on.copy(
+                optimizedGoalKcal = null,
+                optimizedLeftKcal = null,
+                optimizedGoalEnabled = false,
+            ),
+            model(optimizedGoalEnabled = false),
+        )
+    }
+
+    @Test
     fun plannedLockedDayUsesFixedSurplusForOptimizedAndDietGoals() {
         val model =
             calorieWidgetModel(

@@ -448,6 +448,19 @@ class DataStoreSettingsRepositoryTest {
     }
 
     @Test
+    fun optimizedGoalEnabledDefaultsToTrueAndRoundTripsThroughDataStore() = runTest {
+        val repository = DataStoreSettingsRepository(InMemoryPreferencesDataStore())
+
+        assertTrue(repository.observe().first().optimizedGoalEnabled)
+
+        repository.update { copy(optimizedGoalEnabled = false) }
+        assertFalse(repository.observe().first().optimizedGoalEnabled)
+
+        repository.update { copy(optimizedGoalEnabled = true) }
+        assertTrue(repository.observe().first().optimizedGoalEnabled)
+    }
+
+    @Test
     fun weeklyGoalBalancingDefaultsToEnabledAndRoundTripsThroughDataStore() = runTest {
         val repository = DataStoreSettingsRepository(InMemoryPreferencesDataStore())
 

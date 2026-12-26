@@ -63,6 +63,20 @@ class CalorieWidgetScreenshotTest {
         assertEquals(View.VISIBLE, root.findViewById<View>(R.id.widget_calories_diet_unit).visibility)
     }
 
+    @Test
+    fun optimizedGoalTurnedOffLeavesTwoCards() {
+        Locale.setDefault(Locale.GERMANY)
+        for ((large, name) in listOf(false to "medium", true to "large")) {
+            val root =
+                render(large, if (large) 420 else 360, 1f, 8_432L, optimizedGoalEnabled = false)
+            assertEquals(
+                View.GONE,
+                root.findViewById<View>(R.id.widget_calories_left_optimized_card).visibility,
+            )
+            root.captureRoboImage(filePath = "CalorieWidgetScreenshotTest.$name-no-optimized.png")
+        }
+    }
+
     private fun verifyLayout(large: Boolean, width: Int, fontScale: Float, name: String) {
         Locale.setDefault(Locale.GERMANY)
         var contentPositions: List<Int>? = null
@@ -102,6 +116,7 @@ class CalorieWidgetScreenshotTest {
         fontScale: Float,
         steps: Long,
         dietEnergyDeficitKcal: Double = 300.0,
+        optimizedGoalEnabled: Boolean = true,
     ): ViewGroup {
         val height = if (large) 380 else 230
         RuntimeEnvironment.setQualifiers("de-rDE-w${width}dp-h${height}dp-mdpi")
@@ -117,6 +132,7 @@ class CalorieWidgetScreenshotTest {
             baseGoalKcal = 2000.0,
             dietEnergyDeficitKcal = dietEnergyDeficitKcal,
             previousDays = emptyList(),
+            optimizedGoalEnabled = optimizedGoalEnabled,
         )
         val root = createCalorieWidgetRemoteViews(
             context,

@@ -221,6 +221,7 @@ internal class GoalsViewModel(
                         currentWeek = currentWeek,
                         dietEnergyDeficitKcal = dietEnergyDeficitKcal,
                         weeklyBalancingEnabled = weeklyBalancingEnabled,
+                        optimizedGoalEnabled = settings.optimizedGoalEnabled,
                     )
                 val requestedGoalDisplayMode =
                     if (settings.goalCardModeSwitchingEnabled) settings.goalDisplayMode
@@ -230,6 +231,7 @@ internal class GoalsViewModel(
                         currentWeek = currentWeek,
                         dietEnergyDeficitKcal = dietEnergyDeficitKcal,
                         weeklyBalancingEnabled = weeklyBalancingEnabled,
+                        optimizedGoalEnabled = settings.optimizedGoalEnabled,
                     )
                 val selectedDay =
                     combine(
@@ -369,6 +371,7 @@ internal class GoalsViewModel(
                         showEnergyGoalValue = selectedGoalDisplaySummary.showEnergyGoalValue,
                         goalCardModeSwitchingEnabled = settings.goalCardModeSwitchingEnabled,
                         supplementalGoalsEnabled = settings.supplementalGoalsEnabled,
+                        optimizedGoalEnabled = settings.optimizedGoalEnabled,
                         goalDisplayMode = goalDisplayMode,
                         goalDisplaySummaries = goalDisplaySummaries,
                         dietGoalDisplayModeEnabled = dietEnergyDeficitKcal != null,
@@ -653,20 +656,27 @@ internal fun availableGoalDisplayModes(
     currentWeek: Boolean,
     dietEnergyDeficitKcal: Double?,
     weeklyBalancingEnabled: Boolean = true,
+    optimizedGoalEnabled: Boolean = true,
 ): List<GoalDisplayMode> =
     buildList {
         add(GoalDisplayMode.Normal)
         // The optimized goal only balances the week, so without balancing it is the normal goal.
-        if (currentWeek && weeklyBalancingEnabled) add(GoalDisplayMode.Optimized)
+        if (currentWeek && weeklyBalancingEnabled && optimizedGoalEnabled) {
+            add(GoalDisplayMode.Optimized)
+        }
         if (dietEnergyDeficitKcal != null) add(GoalDisplayMode.Diet)
     }
 
+/** With the optimized goal turned off, a saved Optimized choice shows the diet goal instead. */
 internal fun SettingsGoalDisplayMode.selectedGoalDisplayMode(
     currentWeek: Boolean,
     dietEnergyDeficitKcal: Double?,
     weeklyBalancingEnabled: Boolean = true,
+    optimizedGoalEnabled: Boolean = true,
 ): GoalDisplayMode =
     when {
+        this == SettingsGoalDisplayMode.Optimized && !optimizedGoalEnabled ->
+            if (dietEnergyDeficitKcal != null) GoalDisplayMode.Diet else GoalDisplayMode.Normal
         this == SettingsGoalDisplayMode.Optimized && currentWeek && weeklyBalancingEnabled ->
             GoalDisplayMode.Optimized
         this == SettingsGoalDisplayMode.Diet && dietEnergyDeficitKcal != null ->

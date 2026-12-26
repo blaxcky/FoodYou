@@ -77,6 +77,7 @@ internal fun GoalsCardSettings(
             preview = selectedDay,
             goalCardModeSwitchingEnabled = current.goalCardModeSwitchingEnabled,
             supplementalGoalsEnabled = current.supplementalGoalsEnabled,
+            optimizedGoalEnabled = current.optimizedGoalEnabled,
             weeklyDetailsStyle = current.weeklyDetailsStyle,
             weeklyChartEnabled = current.weeklyChartEnabled,
             gaugeSizePercent = current.goalGaugeSizePercent,
@@ -85,6 +86,12 @@ internal fun GoalsCardSettings(
             },
             onSupplementalGoalsChange = { enabled ->
                 scope.launch { repository.update { copy(supplementalGoalsEnabled = enabled) } }
+            },
+            onOptimizedGoalChange = { enabled ->
+                scope.launch {
+                    repository.update { copy(optimizedGoalEnabled = enabled) }
+                    updateCalorieWidgetValues()
+                }
             },
             onWeeklyDetailsStyleChange = { style ->
                 scope.launch { repository.update { copy(weeklyDetailsStyle = style) } }
@@ -136,6 +143,8 @@ internal fun GoalsCardSettingsContent(
     onWeeklyDetailsStyleChange: (WeeklyDetailsStyle) -> Unit,
     onWeeklyChartChange: (Boolean) -> Unit,
     onGaugeSizeChange: (Int) -> Unit,
+    optimizedGoalEnabled: Boolean = true,
+    onOptimizedGoalChange: (Boolean) -> Unit = {},
     gaugeStrokeWidthPercent: Int = DEFAULT_GOAL_GAUGE_STROKE_WIDTH_PERCENT,
     onGaugeStrokeWidthChange: (Int) -> Unit = {},
     gaugeMarkerGapDegrees: Int = DEFAULT_GOAL_GAUGE_MARKER_GAP_DEGREES,
@@ -192,6 +201,7 @@ internal fun GoalsCardSettingsContent(
                             showEnergyGoalValue = preview.showEnergyGoalValue,
                             goalCardModeSwitchingEnabled = goalCardModeSwitchingEnabled,
                             supplementalGoalsEnabled = supplementalGoalsEnabled,
+                            optimizedGoalEnabled = optimizedGoalEnabled,
                             goalDisplayMode = previewMode ?: preview.goalDisplayMode,
                             onSelectGoalDisplayMode = { previewMode = it },
                             goalDisplaySummaries = preview.goalDisplaySummaries,
@@ -280,6 +290,14 @@ internal fun GoalsCardSettingsContent(
             }
             item {
                 GoalCardSettingSwitch(
+                    title = stringResource(Res.string.optimized_goal_enabled_title),
+                    description = stringResource(Res.string.optimized_goal_enabled_description),
+                    checked = optimizedGoalEnabled,
+                    onCheckedChange = onOptimizedGoalChange,
+                )
+            }
+            item {
+                GoalCardSettingSwitch(
                     title = stringResource(Res.string.goal_card_mode_switching_title),
                     description = stringResource(Res.string.goal_card_mode_switching_description),
                     checked = goalCardModeSwitchingEnabled,
@@ -288,8 +306,16 @@ internal fun GoalsCardSettingsContent(
             }
             item {
                 GoalCardSettingSwitch(
-                    title = stringResource(Res.string.supplemental_goals_title),
-                    description = stringResource(Res.string.supplemental_goals_description),
+                    title =
+                        stringResource(
+                            if (optimizedGoalEnabled) Res.string.supplemental_goals_title
+                            else Res.string.supplemental_goals_diet_title
+                        ),
+                    description =
+                        stringResource(
+                            if (optimizedGoalEnabled) Res.string.supplemental_goals_description
+                            else Res.string.supplemental_goals_diet_description
+                        ),
                     checked = supplementalGoalsEnabled,
                     onCheckedChange = onSupplementalGoalsChange,
                 )

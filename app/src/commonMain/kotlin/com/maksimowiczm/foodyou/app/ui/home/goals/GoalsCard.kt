@@ -229,6 +229,7 @@ internal fun GoalsCard(
                 showEnergyGoalValue = model.showEnergyGoalValue,
                 goalCardModeSwitchingEnabled = model.goalCardModeSwitchingEnabled,
                 supplementalGoalsEnabled = model.supplementalGoalsEnabled,
+                optimizedGoalEnabled = model.optimizedGoalEnabled,
                 goalDisplayMode = model.goalDisplayMode,
                 goalDisplaySummaries = model.goalDisplaySummaries,
                 dietGoalDisplayModeEnabled = model.dietGoalDisplayModeEnabled,
@@ -320,6 +321,7 @@ internal fun GoalsCard(
         ),
     goalCardModeSwitchingEnabled: Boolean = true,
     supplementalGoalsEnabled: Boolean = true,
+    optimizedGoalEnabled: Boolean = true,
     dietGoalDisplayModeEnabled: Boolean = true,
     proteins: Int,
     proteinsGoal: Int,
@@ -368,6 +370,7 @@ internal fun GoalsCard(
             GoalDisplayModeButtons(
                 goalCardView = displayedGoalCardView,
                 availableGoalDisplayModes = availableGoalDisplayModes,
+                optimizedGoalEnabled = optimizedGoalEnabled,
                 dietGoalDisplayModeEnabled = dietGoalDisplayModeEnabled,
                 onSelectGoalCardView = {
                     when (it) {
@@ -1904,6 +1907,7 @@ private fun CaloriesOverviewPage(
 private fun GoalDisplayModeButtons(
     goalCardView: GoalCardView,
     availableGoalDisplayModes: List<GoalDisplayMode>,
+    optimizedGoalEnabled: Boolean,
     dietGoalDisplayModeEnabled: Boolean,
     onSelectGoalCardView: (GoalCardView) -> Unit,
     modifier: Modifier = Modifier,
@@ -1938,13 +1942,15 @@ private fun GoalDisplayModeButtons(
             contentDescription = stringResource(Res.string.goal_display_mode_normal),
             onClick = onSelectGoalCardView,
         )
-        GoalDisplayModeButton(
-            view = GoalCardView.Optimized,
-            selected = goalCardView == GoalCardView.Optimized,
-            enabled = GoalDisplayMode.Optimized in availableGoalDisplayModes,
-            contentDescription = stringResource(Res.string.goal_display_mode_optimized),
-            onClick = onSelectGoalCardView,
-        )
+        if (optimizedGoalEnabled) {
+            GoalDisplayModeButton(
+                view = GoalCardView.Optimized,
+                selected = goalCardView == GoalCardView.Optimized,
+                enabled = GoalDisplayMode.Optimized in availableGoalDisplayModes,
+                contentDescription = stringResource(Res.string.goal_display_mode_optimized),
+                onClick = onSelectGoalCardView,
+            )
+        }
         GoalDisplayModeButton(
             view = GoalCardView.Diet,
             selected = goalCardView == GoalCardView.Diet,

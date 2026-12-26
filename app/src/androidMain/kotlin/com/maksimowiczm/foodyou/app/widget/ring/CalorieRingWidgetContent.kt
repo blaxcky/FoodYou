@@ -85,17 +85,19 @@ internal fun CalorieRingWidgetContent(model: CalorieWidgetModel) {
             }
             if (spec.goalRows == GoalRowsMode.Bars) {
                 Spacer(modifier = GlanceModifier.height(6.dp))
-                GoalBarRow(
-                    context = context,
-                    spec = spec,
-                    label = context.getString(R.string.widget_calories_optimized),
-                    accent = GlanceTheme.colors.primary,
-                    goalKcal = model.optimizedGoalKcal,
-                    leftKcal = model.optimizedLeftKcal,
-                    netKcal = model.netKcal,
-                    disabledText = context.getString(R.string.widget_calories_placeholder),
-                )
-                Spacer(modifier = GlanceModifier.height(2.dp))
+                if (model.optimizedGoalEnabled) {
+                    GoalBarRow(
+                        context = context,
+                        spec = spec,
+                        label = context.getString(R.string.widget_calories_optimized),
+                        accent = GlanceTheme.colors.primary,
+                        goalKcal = model.optimizedGoalKcal,
+                        leftKcal = model.optimizedLeftKcal,
+                        netKcal = model.netKcal,
+                        disabledText = context.getString(R.string.widget_calories_placeholder),
+                    )
+                    Spacer(modifier = GlanceModifier.height(2.dp))
+                }
                 GoalBarRow(
                     context = context,
                     spec = spec,
@@ -234,14 +236,16 @@ private fun InlineGoalsRow(context: Context, model: CalorieWidgetModel, spec: Ca
         modifier = GlanceModifier.fillMaxWidth().height(spec.goalRowHeight),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        InlineGoal(
-            context = context,
-            spec = spec,
-            label = context.getString(R.string.widget_calories_optimized),
-            leftKcal = model.optimizedLeftKcal,
-            disabledText = context.getString(R.string.widget_calories_placeholder),
-        )
-        Spacer(modifier = GlanceModifier.width(16.dp))
+        if (model.optimizedGoalEnabled) {
+            InlineGoal(
+                context = context,
+                spec = spec,
+                label = context.getString(R.string.widget_calories_optimized),
+                leftKcal = model.optimizedLeftKcal,
+                disabledText = context.getString(R.string.widget_calories_placeholder),
+            )
+            Spacer(modifier = GlanceModifier.width(16.dp))
+        }
         InlineGoal(
             context = context,
             spec = spec,
