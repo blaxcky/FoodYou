@@ -472,6 +472,40 @@ class GoalsCardScreenshotTest {
     }
 
     @Test
+    fun weeklyDietOutlookNothingMoreTodayNarrowPhone() {
+        captureRoboImage(
+            filePath = "GoalsCardScreenshotTest.weekly-diet-outlook-nothing-more-today-narrow-phone.png",
+            roborazziComposeOptions = goalsCardOptions(width = 320, height = 200),
+        ) {
+            EnergyFormatterProvider(EnergyFormatter.kilocalories) {
+                MaterialTheme {
+                    Column(
+                        modifier =
+                            Modifier.requiredSize(320.dp, 200.dp).background(Color.White).padding(24.dp),
+                        verticalArrangement = Arrangement.spacedBy(28.dp),
+                    ) {
+                        WeeklyDietOutlook(
+                            WeekDietOutlook(
+                                bestCaseKcal = -1_700,
+                                overDietGoalKcal = 2_150,
+                                extraTodaySavingKcal = 900,
+                            )
+                        )
+                        // Stopping now would bring the diet goal back within reach.
+                        WeeklyDietOutlook(
+                            WeekDietOutlook(
+                                bestCaseKcal = -3_600,
+                                overDietGoalKcal = 250,
+                                extraTodaySavingKcal = 900,
+                            )
+                        )
+                    }
+                }
+            }
+        }
+    }
+
+    @Test
     fun weeklySummaryFooterWeightNarrowPhone() {
         val model =
             WeekSummaryModel(

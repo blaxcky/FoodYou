@@ -1096,6 +1096,8 @@
     <string name="weekly_diet_outlook_best_case">best case</string>
     <string name="weekly_diet_outlook_over_diet_goal">kcal over diet goal</string>
     <string name="weekly_diet_outlook_description">Best case this week %1$s kg, %2$s kcal over the diet goal</string>
+    <string name="weekly_diet_outlook_nothing_more_today">Nothing more today: %1$s kg, %2$s kcal</string>
+    <string name="weekly_diet_outlook_nothing_more_today_reachable">Nothing more today: %1$s kg, diet goal within reach</string>
     <string name="daily_goals_decimal_separator" translatable="false">.</string>
     <string name="workout_title">Training</string>
     <string name="workout_open">Open training</string>
