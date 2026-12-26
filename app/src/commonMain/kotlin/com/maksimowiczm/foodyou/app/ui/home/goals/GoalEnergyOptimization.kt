@@ -205,9 +205,6 @@ private fun GoalEnergyOptimizationDay.normalBalanceKcal(): Double =
  * passes the capped goal, the amount above the diet target equals the goals card's uncaught
  * balance.
  *
- * What today's intake still lies below the capped goal is reported on its own instead of in the
- * best case, since it only holds if nothing more is eaten. It stays 0 until something is logged.
- *
  * @param weekDays The days of the week from Monday up to and including [today].
  * @param plannedFutureDays The days of the week after [today].
  */
@@ -245,17 +242,7 @@ internal fun weekDietOutlook(
             unlistedDays * dietEnergyDeficitKcal +
             todayDay.deficitKcal())
     val overDietGoal = roundedEnergyKcal(bestCase - dietTarget).takeIf { it > 0 } ?: return null
-    val extraTodaySaving =
-        if (todayDay.consumedEnergyKcal > 0.0) {
-            (-maxDailyDeficit - todayDay.normalBalanceKcal()).coerceAtLeast(0.0)
-        } else {
-            0.0
-        }
-    return WeekDietOutlook(
-        bestCaseKcal = roundedEnergyKcal(bestCase),
-        overDietGoalKcal = overDietGoal,
-        extraTodaySavingKcal = roundedEnergyKcal(extraTodaySaving),
-    )
+    return WeekDietOutlook(bestCaseKcal = roundedEnergyKcal(bestCase), overDietGoalKcal = overDietGoal)
 }
 
 internal fun LocalDate.startOfWeek(): LocalDate =

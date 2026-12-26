@@ -59,15 +59,9 @@ internal data class WeekSummaryModel(
  * @param bestCaseKcal The week's energy against its normal goals if every remaining day ends on the
  *   capped diet goal; negative for a deficit.
  * @param overDietGoalKcal How far that best case stays above the week's diet target.
- * @param extraTodaySavingKcal How much better both values get if nothing more is eaten today: what
- *   today still lies below the capped diet goal; 0 once it is reached.
  */
 @Immutable
-internal data class WeekDietOutlook(
-    val bestCaseKcal: Int,
-    val overDietGoalKcal: Int,
-    val extraTodaySavingKcal: Int = 0,
-)
+internal data class WeekDietOutlook(val bestCaseKcal: Int, val overDietGoalKcal: Int)
 
 @Immutable
 internal data class WeekDaySummaryModel(

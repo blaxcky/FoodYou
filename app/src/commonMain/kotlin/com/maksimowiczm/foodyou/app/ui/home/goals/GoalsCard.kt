@@ -113,8 +113,6 @@ import foodyou.app.generated.resources.unit_kcal
 import foodyou.app.generated.resources.weekly_diet_goal_reached
 import foodyou.app.generated.resources.weekly_diet_outlook_best_case
 import foodyou.app.generated.resources.weekly_diet_outlook_description
-import foodyou.app.generated.resources.weekly_diet_outlook_nothing_more_today
-import foodyou.app.generated.resources.weekly_diet_outlook_nothing_more_today_reachable
 import foodyou.app.generated.resources.weekly_diet_outlook_over_diet_goal
 import foodyou.app.generated.resources.weekly_difference
 import foodyou.app.generated.resources.weekly_sum_on_goal_so_far
@@ -1156,8 +1154,7 @@ private fun LocalDate.weekDayLabel(weekDayNamesShort: List<String>): String {
 
 /**
  * A quiet note under the weekly weight estimate once the capped diet goal can no longer reach the
- * week's diet target: the week's best case in kg and how far it stays above the target. While today
- * is still below the capped goal, a line below says how the week ends if nothing more is eaten today.
+ * week's diet target: the week's best case in kg and how far it stays above the target.
  */
 @Composable
 internal fun WeeklyDietOutlook(outlook: WeekDietOutlook, modifier: Modifier = Modifier) {
@@ -1165,55 +1162,25 @@ internal fun WeeklyDietOutlook(outlook: WeekDietOutlook, modifier: Modifier = Mo
     val overDietGoal = outlook.overDietGoalKcal.signedGroupedDigits()
     val description =
         stringResource(Res.string.weekly_diet_outlook_description, bestCaseKg, overDietGoal)
-    Column(modifier = modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        Row(
-            modifier =
-                Modifier.fillMaxWidth().height(IntrinsicSize.Min).clearAndSetSemantics {
-                    contentDescription = description
-                },
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            WeeklyDietOutlookValue(
-                value = "$bestCaseKg kg",
-                label = stringResource(Res.string.weekly_diet_outlook_best_case),
-                modifier = Modifier.weight(1f),
-            )
-            Box(Modifier.width(1.dp).fillMaxHeight().background(WeeklyDietOutlookDividerColor))
-            WeeklyDietOutlookValue(
-                value = overDietGoal,
-                label = stringResource(Res.string.weekly_diet_outlook_over_diet_goal),
-                modifier = Modifier.weight(1f),
-            )
-        }
-        if (outlook.extraTodaySavingKcal > 0) {
-            WeeklyDietOutlookNothingMoreToday(outlook)
-        }
-    }
-}
-
-@Composable
-private fun WeeklyDietOutlookNothingMoreToday(outlook: WeekDietOutlook) {
-    val weekKg = (outlook.bestCaseKcal - outlook.extraTodaySavingKcal).signedKgEstimate()
-    val overDietGoal = outlook.overDietGoalKcal - outlook.extraTodaySavingKcal
-    Text(
-        text =
-            if (overDietGoal > 0) {
-                stringResource(
-                    Res.string.weekly_diet_outlook_nothing_more_today,
-                    weekKg,
-                    overDietGoal.signedGroupedDigits(),
-                )
-            } else {
-                stringResource(
-                    Res.string.weekly_diet_outlook_nothing_more_today_reachable,
-                    weekKg,
-                )
+    Row(
+        modifier =
+            modifier.fillMaxWidth().height(IntrinsicSize.Min).clearAndSetSemantics {
+                contentDescription = description
             },
-        modifier = Modifier.fillMaxWidth(),
-        color = GoalsMutedTextColor,
-        style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Normal),
-        textAlign = TextAlign.Center,
-    )
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        WeeklyDietOutlookValue(
+            value = "$bestCaseKg kg",
+            label = stringResource(Res.string.weekly_diet_outlook_best_case),
+            modifier = Modifier.weight(1f),
+        )
+        Box(Modifier.width(1.dp).fillMaxHeight().background(WeeklyDietOutlookDividerColor))
+        WeeklyDietOutlookValue(
+            value = overDietGoal,
+            label = stringResource(Res.string.weekly_diet_outlook_over_diet_goal),
+            modifier = Modifier.weight(1f),
+        )
+    }
 }
 
 @Composable
