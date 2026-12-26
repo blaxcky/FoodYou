@@ -69,7 +69,7 @@ internal data class CalorieGauge(
 /**
  * The ring of the normal goal with the Optimized and Diet goals on it. A goal off the ring keeps
  * its dot on the matching end cap; one equal to the normal goal is left out, as the ring's end
- * marker already stands for it.
+ * already stands for it.
  */
 internal fun calorieGauge(model: CalorieWidgetModel): CalorieGauge {
     val goal = model.normalGoalKcal

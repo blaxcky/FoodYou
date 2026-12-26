@@ -1472,7 +1472,7 @@ internal enum class GaugeZonePlacement {
 /**
  * The supplemental goals of [ringSummary]'s ring, ordered by their goal. Goals off the ring are
  * kept, so their dots can sit on the ring's end caps instead of silently disappearing. A goal equal
- * to the ring's own goal is left out, as the ring's end marker already stands for it.
+ * to the ring's own goal is left out, as the ring's end already stands for it.
  */
 internal fun gaugeGoalZones(
     ringSummary: GoalDisplaySummaryModel,
@@ -2488,7 +2488,6 @@ private fun SemiCircleGauge(
             diameter = diameter.toPx(),
             strokeWidth = strokeWidth.toPx(),
             zones = goalZones,
-            progressColor = progressColor,
             style = capMarkerStyle,
         )
     }
@@ -2528,19 +2527,12 @@ private fun DrawScope.drawPlainGauge(
             style = Stroke(width = strokeWidth, cap = StrokeCap.Round),
         )
     }
-    drawGaugeMarker(
-        center = Offset(size.width / 2f, strokeWidth / 2f + arcDiameter / 2f),
-        radius = arcDiameter / 2f,
-        strokeWidth = strokeWidth,
-        fraction = 1f,
-        color = progressColor,
-    )
 }
 
 /**
  * The same ring as [SemiCircleGauge], split into one section per goal zone and a final section up
  * to the ring's own goal. Each section is filled in its goal's color and separated by a small gap,
- * with a marker on each boundary.
+ * with a marker on each boundary. The ring's own goal has none, as the ring's end stands for it.
  */
 private fun DrawScope.drawZonedGauge(
     progress: Float,
@@ -2635,19 +2627,17 @@ private fun DrawScope.drawZonedGauge(
     zones.forEach { zone ->
         drawGaugeMarker(center, radius, strokeWidth, zone.fraction, zone.mode.goalZoneColor())
     }
-    drawGaugeMarker(center, radius, strokeWidth, 1f, progressColor)
 }
 
 /**
  * Goals off the ring, pinned to its caps so the ring keeps its symmetric outline: a goal at or
- * below zero marks the start cap, one above the ring's own goal shares the end cap's marker with
- * that goal. [style] sets how the marker points past the end; see [drawGaugeCapMarker].
+ * below zero marks the start cap, one above the ring's own goal the end cap. [style] sets how the
+ * marker points past the end; see [drawGaugeCapMarker].
  */
 private fun DrawScope.drawCapGoals(
     diameter: Float,
     strokeWidth: Float,
     zones: List<GaugeGoalZone>,
-    progressColor: Color,
     style: GoalGaugeCapMarkerStyle,
 ) {
     val capGoals = zones.capGoals()
@@ -2656,17 +2646,16 @@ private fun DrawScope.drawCapGoals(
     val markerRadius =
         maxOf(GaugeZoneMarkerMinRadius.toPx(), strokeWidth / 2f + GaugeZoneMarkerOverhang.toPx())
 
-    fun cap(angle: Float, outwardAngle: Float, normalColor: Color?, goals: List<GaugeGoalZone>) {
-        val radians = angle.toDouble() * PI / 180.0
+    fun cap(isEnd: Boolean, goals: List<GaugeGoalZone>) {
+        val radians = gaugeAngle(if (isEnd) 1f else 0f).toDouble() * PI / 180.0
         drawGaugeCapMarker(
             point =
                 Offset(
                     x = center.x + radius * cos(radians).toFloat(),
                     y = center.y + radius * sin(radians).toFloat(),
                 ),
-            outwardAngle = outwardAngle,
+            isEnd = isEnd,
             style = style,
-            normalColor = normalColor,
             goalColors = goals.map { it.mode.goalZoneColor() },
             markerRadius = markerRadius,
             dotRadius = markerRadius - GaugeZoneMarkerRim.toPx(),
@@ -2676,8 +2665,8 @@ private fun DrawScope.drawCapGoals(
         )
     }
 
-    cap(gaugeAngle(0f), GaugeStartCapOutwardAngle, null, capGoals.atStart)
-    cap(gaugeAngle(1f), GaugeEndCapOutwardAngle, progressColor, capGoals.atEnd)
+    cap(isEnd = false, capGoals.atStart)
+    cap(isEnd = true, capGoals.atEnd)
 }
 
 /**

@@ -142,9 +142,13 @@ internal fun calorieGaugeLayoutSpec(
     val stroke = if (large) 10.dp else 8.dp
     val markerRadius = if (large) 6.5.dp else 5.5.dp
     val inset = maxOf(stroke / 2, markerRadius)
-    // The outermost bracket's outer edge, as drawn by drawGaugeCapMarker, past the marker's edge.
+    // The outermost bracket's outer edge, as drawn by drawGaugeCapMarker, past the ring's inset.
     val capOverhang =
-        if (capBrackets > 0) 2.5.dp + 1.2.dp + 3.5.dp * (capBrackets - 1) else 0.dp
+        if (capBrackets > 0) {
+            stroke / 2 + 3.dp + 1.2.dp + 3.5.dp * (capBrackets - 1) - inset
+        } else {
+            0.dp
+        }
     val byHeight = (rowHeight - inset * 2 - capOverhang) / RingBottomFactor
     val byWidth = (size.width - horizontalPadding * 2) * GaugeWidthShare - inset * 2
     val diameter =

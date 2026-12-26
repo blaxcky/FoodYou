@@ -26,13 +26,13 @@ internal val LocalGoalGaugeCapMarkerStyle =
  * The direction, in degrees, that points past the ring's start cap (back along the ring, toward its
  * open bottom) and past its end cap. The ring runs clockwise from 135° to 405°.
  */
-internal const val GaugeStartCapOutwardAngle = 45f
-internal const val GaugeEndCapOutwardAngle = 135f
+private const val GaugeStartCapOutwardAngle = 45f
+private const val GaugeEndCapOutwardAngle = 135f
 
 /**
  * The marker on one of the ring's end caps for the goals off the ring past that end, nearest goal
- * first in [goalColors]. On the end cap [normalColor] is the ring's own goal, whose marker the
- * goals share; the start cap has none. All lengths are in pixels; [unit] is one dp in pixels.
+ * first in [goalColors]. [isEnd] is the cap at the ring's own goal, which has no marker itself: the
+ * ring's end already stands for it. All lengths are in pixels; [unit] is one dp in pixels.
  *
  * Every style keeps the size of the ring's other markers, so both ends stay alike, and points or
  * reads past the end: a [GoalGaugeCapMarkerStyle.Teardrop] or [GoalGaugeCapMarkerStyle.Diamond]
@@ -41,9 +41,8 @@ internal const val GaugeEndCapOutwardAngle = 135f
  */
 internal fun DrawScope.drawGaugeCapMarker(
     point: Offset,
-    outwardAngle: Float,
+    isEnd: Boolean,
     style: GoalGaugeCapMarkerStyle,
-    normalColor: Color?,
     goalColors: List<Color>,
     markerRadius: Float,
     dotRadius: Float,
@@ -52,7 +51,7 @@ internal fun DrawScope.drawGaugeCapMarker(
     cardColor: Color,
 ) {
     if (goalColors.isEmpty()) return
-    val colors = listOfNotNull(normalColor) + goalColors
+    val outwardAngle = if (isEnd) GaugeEndCapOutwardAngle else GaugeStartCapOutwardAngle
     translate(point.x, point.y) {
         // The same card-colored disc as under the ring's other markers, so both caps look alike.
         if (style != GoalGaugeCapMarkerStyle.Bracket) {
@@ -60,24 +59,16 @@ internal fun DrawScope.drawGaugeCapMarker(
         }
         when (style) {
             GoalGaugeCapMarkerStyle.Sign ->
-                drawSignMarker(colors, isEnd = normalColor != null, markerRadius, unit, cardColor)
+                drawSignMarker(goalColors, isEnd, markerRadius, unit, cardColor)
             else ->
                 rotate(outwardAngle, pivot = Offset.Zero) {
                     when (style) {
                         GoalGaugeCapMarkerStyle.Teardrop ->
-                            drawTeardropMarker(colors, dotRadius, unit, cardColor)
+                            drawTeardropMarker(goalColors, dotRadius, unit, cardColor)
                         GoalGaugeCapMarkerStyle.Diamond ->
-                            drawDiamondMarker(colors, dotRadius, unit, cardColor)
+                            drawDiamondMarker(goalColors, dotRadius, unit, cardColor)
                         GoalGaugeCapMarkerStyle.Bracket ->
-                            drawBracketMarker(
-                                normalColor,
-                                goalColors,
-                                markerRadius,
-                                dotRadius,
-                                ringStrokeWidth,
-                                unit,
-                                cardColor,
-                            )
+                            drawBracketMarker(goalColors, ringStrokeWidth, unit)
                         GoalGaugeCapMarkerStyle.Sign -> Unit
                     }
                 }
@@ -89,8 +80,8 @@ internal fun DrawScope.drawGaugeCapMarker(
 private const val OutlineWidthDp = 2.6f
 
 /**
- * A dot drawn out into a tip along +x. The body is the nearest color (the ring's own goal on the
- * end cap), the tip the goal past the end; a third color takes the tip's lower half.
+ * A dot drawn out into a tip along +x. A second goal takes the tip, the nearest one keeps the
+ * body; a third color takes the tip's lower half.
  */
 private fun DrawScope.drawTeardropMarker(
     colors: List<Color>,
@@ -131,8 +122,8 @@ private fun DrawScope.drawTeardropMarker(
 
 /**
  * A diamond drawn out along +x, so its outer corner points past the end even at the ring's
- * diagonal caps. Its inner half is the nearest color, its outer half the goal past the end; a third
- * color takes the outer half's lower part.
+ * diagonal caps. With several goals its inner half is the nearest one's color, its outer half the
+ * next one's; a third color takes the outer half's lower part.
  */
 private fun DrawScope.drawDiamondMarker(
     colors: List<Color>,
@@ -167,26 +158,15 @@ private fun DrawScope.drawDiamondMarker(
 
 /**
  * Colored half rings closing around the cap on its outer side, one per goal, the nearest goal
- * innermost. On the end cap they close around the ring's own marker.
+ * innermost.
  */
 private fun DrawScope.drawBracketMarker(
-    normalColor: Color?,
     goalColors: List<Color>,
-    markerRadius: Float,
-    dotRadius: Float,
     ringStrokeWidth: Float,
     unit: Float,
-    cardColor: Color,
 ) {
     val width = 2.4f * unit
-    val firstRadius =
-        if (normalColor != null) {
-            drawCircle(cardColor, radius = markerRadius, center = Offset.Zero)
-            drawCircle(normalColor, radius = dotRadius, center = Offset.Zero)
-            markerRadius + 2.5f * unit
-        } else {
-            ringStrokeWidth / 2f + 3f * unit
-        }
+    val firstRadius = ringStrokeWidth / 2f + 3f * unit
     goalColors.forEachIndexed { index, color ->
         val radius = firstRadius + index * 3.5f * unit
         drawArc(
@@ -203,7 +183,7 @@ private fun DrawScope.drawBracketMarker(
 
 /**
  * A dot as large as the ring's markers reading "−" on the start cap and "+" on the end cap. A dot
- * for several goals is split into equal slices, the ring's own goal first on the end cap.
+ * for several goals is split into equal slices, the nearest goal first.
  */
 private fun DrawScope.drawSignMarker(
     colors: List<Color>,

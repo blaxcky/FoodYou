@@ -18,8 +18,6 @@ import androidx.compose.ui.unit.TextUnit
 import androidx.compose.ui.unit.dp
 import com.maksimowiczm.foodyou.R
 import com.maksimowiczm.foodyou.app.ui.home.goals.DietGoalAccentColor
-import com.maksimowiczm.foodyou.app.ui.home.goals.GaugeEndCapOutwardAngle
-import com.maksimowiczm.foodyou.app.ui.home.goals.GaugeStartCapOutwardAngle
 import com.maksimowiczm.foodyou.app.ui.home.goals.GoalsCardColor
 import com.maksimowiczm.foodyou.app.ui.home.goals.GoalsErrorColor
 import com.maksimowiczm.foodyou.app.ui.home.goals.GoalsMutedTextColor
@@ -81,7 +79,6 @@ internal object CalorieGaugeRenderer {
             val zones = gauge.onRingZones
             if (zones.isEmpty()) drawPlainRing(gauge) else drawZonedRing(gauge, zones)
             zones.forEach { drawMarker(gaugeAngle(it.fraction.coerceIn(0f, 1f)), it.kind.color()) }
-            drawMarker(gaugeAngle(1f), GoalsProgressColor)
             drawCapGoals(gauge)
             drawCenterLabel(gauge)
         }
@@ -141,7 +138,7 @@ internal object CalorieGaugeRenderer {
         /**
          * Goals off the ring, pinned to its caps so the ring keeps its symmetric outline, drawn
          * with the card's own code in the chosen style: a goal at or below zero marks the start
-         * cap, one above the normal goal shares the end cap's marker with it.
+         * cap, one above the normal goal the end cap.
          */
         private fun drawCapGoals(gauge: CalorieGauge) {
             val capGoals = gauge.capGoals
@@ -153,13 +150,12 @@ internal object CalorieGaugeRenderer {
                 androidx.compose.ui.graphics.Canvas(canvas),
                 size,
             ) {
-                fun cap(fraction: Float, outward: Float, normal: Color?, zones: List<CalorieGaugeZone>) {
-                    val (x, y) = point(gaugeAngle(fraction))
+                fun cap(isEnd: Boolean, zones: List<CalorieGaugeZone>) {
+                    val (x, y) = point(gaugeAngle(if (isEnd) 1f else 0f))
                     drawGaugeCapMarker(
                         point = Offset(x, y),
-                        outwardAngle = outward,
+                        isEnd = isEnd,
                         style = gauge.capMarkerStyle,
-                        normalColor = normal,
                         goalColors = zones.map { it.kind.color() },
                         markerRadius = spec.markerRadius.px(),
                         dotRadius = spec.markerDotRadius.px(),
@@ -168,8 +164,8 @@ internal object CalorieGaugeRenderer {
                         cardColor = GoalsCardColor,
                     )
                 }
-                cap(0f, GaugeStartCapOutwardAngle, null, capGoals.atStart)
-                cap(1f, GaugeEndCapOutwardAngle, GoalsProgressColor, capGoals.atEnd)
+                cap(isEnd = false, capGoals.atStart)
+                cap(isEnd = true, capGoals.atEnd)
             }
         }
 
