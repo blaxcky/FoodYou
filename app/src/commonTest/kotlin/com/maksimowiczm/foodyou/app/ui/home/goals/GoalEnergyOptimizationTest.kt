@@ -1049,4 +1049,98 @@ class GoalEnergyOptimizationTest {
         assertEquals(-300.0, result.energyGoalKcal)
         assertEquals(0.0, result.uncaughtBalanceKcal)
     }
+
+    private val thursday = LocalDate(2026, 11, 19)
+
+    private fun thursdayDietGoal(
+        consumedMondayToWednesday: Double,
+        minEnergyDeficitKcal: Double?,
+        maxEnergyDeficitKcal: Double? = null,
+        deficitKcal: Double = 250.0,
+        plannedFutureDays: List<GoalEnergyOptimizationDay> = emptyList(),
+        weeklyBalancingEnabled: Boolean = true,
+    ): Double =
+        adjustedEnergyGoalKcal(
+            selectedDate = thursday,
+            calculationDate = thursday,
+            baseEnergyGoalKcal = 2_200.0,
+            dailyEnergyDeficitKcal = deficitKcal,
+            previousDays =
+                List(3) {
+                    cappedDietDay(
+                        LocalDate(2026, 11, 16 + it),
+                        consumedMondayToWednesday,
+                        deficitKcal = deficitKcal,
+                    )
+                },
+            plannedFutureDays = plannedFutureDays,
+            weeklyBalancingEnabled = weeklyBalancingEnabled,
+            maxEnergyDeficitKcal = maxEnergyDeficitKcal,
+            minEnergyDeficitKcal = minEnergyDeficitKcal,
+        )
+
+    @Test
+    fun minEnergyDeficitStillAsksForSavingsWhenTheWeekIsFarAhead() {
+        assertEquals(2_075.0, thursdayDietGoal(1_200.0, minEnergyDeficitKcal = 125.0))
+    }
+
+    @Test
+    fun withoutMinEnergyDeficitSavingsRaiseTheDietGoalToTheNormalGoal() {
+        assertEquals(2_200.0, thursdayDietGoal(1_200.0, minEnergyDeficitKcal = null))
+    }
+
+    @Test
+    fun minEnergyDeficitLeavesSmallSavingsUntouched() {
+        // 3 x 80 kcal ahead, spread over four days: 1950 + 60.
+        assertEquals(2_010.0, thursdayDietGoal(1_870.0, minEnergyDeficitKcal = 125.0))
+    }
+
+    @Test
+    fun minEnergyDeficitAboveTheDietDeficitKeepsThePlainDietTarget() {
+        assertEquals(1_950.0, thursdayDietGoal(1_200.0, minEnergyDeficitKcal = 400.0))
+        assertEquals(1_950.0, thursdayDietGoal(1_950.0, minEnergyDeficitKcal = 400.0))
+    }
+
+    @Test
+    fun minEnergyDeficitDoesNotChangeTheCappedCatchUp() {
+        assertEquals(
+            1_700.0,
+            thursdayDietGoal(
+                3_200.0,
+                minEnergyDeficitKcal = 125.0,
+                maxEnergyDeficitKcal = 500.0,
+            ),
+        )
+    }
+
+    @Test
+    fun minEnergyDeficitLeavesLockedDaysAndUnbalancedWeeksAtThePlainDietTarget() {
+        val lockedThursday =
+            cappedDietDay(thursday, 0.0, deficitKcal = 250.0).copy(lockedSurplusKcal = 500.0)
+
+        assertEquals(
+            1_950.0,
+            thursdayDietGoal(
+                1_200.0,
+                minEnergyDeficitKcal = 125.0,
+                plannedFutureDays = listOf(lockedThursday),
+            ),
+        )
+        assertEquals(
+            1_950.0,
+            thursdayDietGoal(
+                1_200.0,
+                minEnergyDeficitKcal = 125.0,
+                weeklyBalancingEnabled = false,
+            ),
+        )
+    }
+
+    @Test
+    fun minEnergyDeficitNeverLowersTheOptimizedGoal() {
+        assertEquals(
+            2_200.0,
+            thursdayDietGoal(1_200.0, minEnergyDeficitKcal = 125.0, deficitKcal = 0.0),
+        )
+    }
 }

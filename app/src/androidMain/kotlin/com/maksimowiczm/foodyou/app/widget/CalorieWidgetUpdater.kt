@@ -118,6 +118,7 @@ internal class CalorieWidgetUpdater(
             plannedFutureDays = plannedFutureDays,
             weeklyBalancingEnabled = weeklyBalancingEnabled,
             maxEnergyDeficitKcal = settings.maxEnergyDeficitKcal,
+            minEnergyDeficitKcal = settings.minEnergyDeficitKcal,
             markerGapDegrees = settings.widgetGaugeMarkerGapDegrees,
             capMarkerStyle = settings.goalGaugeCapMarkerStyle,
         )

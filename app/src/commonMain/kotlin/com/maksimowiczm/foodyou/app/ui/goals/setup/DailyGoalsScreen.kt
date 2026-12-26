@@ -92,6 +92,7 @@ import com.maksimowiczm.foodyou.goals.domain.usecase.calculateBasalMetabolicRate
 import com.maksimowiczm.foodyou.goals.domain.usecase.dailyEnergyDeficitKcal
 import com.maksimowiczm.foodyou.goals.domain.usecase.weeklyWeightLossKg
 import com.maksimowiczm.foodyou.settings.domain.entity.DEFAULT_MAX_ENERGY_DEFICIT_KCAL
+import com.maksimowiczm.foodyou.settings.domain.entity.DEFAULT_MIN_ENERGY_DEFICIT_KCAL
 import com.maksimowiczm.foodyou.settings.domain.entity.DietEnergyDeficitOverride
 import com.maksimowiczm.foodyou.settings.domain.entity.NutrientsOrder
 import foodyou.app.generated.resources.*
@@ -139,6 +140,7 @@ fun DailyGoalsScreen(onBack: () -> Unit, onSave: () -> Unit, modifier: Modifier 
             initialValue = setupState.dietEnergyDeficitKcal,
             initialOverride = setupState.dietEnergyDeficitOverride,
             initialMaxEnergyDeficit = setupState.maxEnergyDeficitKcal,
+            initialMinEnergyDeficit = setupState.minEnergyDeficitKcal,
         )
     val energyFormatter = LocalEnergyFormatter.current
     val initialLockedDaySurplusInput =
@@ -174,6 +176,7 @@ fun DailyGoalsScreen(onBack: () -> Unit, onSave: () -> Unit, modifier: Modifier 
                 dietEnergyDeficitKcal = dietEnergyDeficitState.value,
                 dietEnergyDeficitOverride = dietEnergyDeficitState.overrideValue,
                 maxEnergyDeficitKcal = dietEnergyDeficitState.catchUpCap.value,
+                minEnergyDeficitKcal = dietEnergyDeficitState.minDeficit.value,
                 defaultLockedDaySurplusKcal = defaultLockedDaySurplusKcal ?: return@DailyGoalsContent,
             )
         },
@@ -478,6 +481,15 @@ private fun DailyGoalsOverview(
                 dietEnergyDeficitState.catchUpCap.value?.let { "${it.formatClipZeros()} $kcal" }
                     ?: off,
             isError = !dietEnergyDeficitState.catchUpCap.isValid,
+            onClick = { onOpen(DailyGoalsPage.Diet) },
+        )
+        OverviewDivider()
+        OverviewRow(
+            label = stringResource(Res.string.label_min_daily_energy_deficit),
+            value =
+                dietEnergyDeficitState.minDeficit.value?.let { "${it.formatClipZeros()} $kcal" }
+                    ?: off,
+            isError = !dietEnergyDeficitState.minDeficit.isValid,
             onClick = { onOpen(DailyGoalsPage.Diet) },
         )
         OverviewDivider()
@@ -1079,6 +1091,7 @@ private fun DietPage(
             dietEnergyDeficitKcal = dietEnergyDeficitState.value,
         )
     }
+    PageCard { MinEnergyDeficitForm(state = dietEnergyDeficitState.minDeficit) }
     PageCard {
         Text(
             text = stringResource(Res.string.daily_goals_locked_days),
@@ -1126,14 +1139,17 @@ internal class DietEnergyDeficitFormState(
     val textFieldState: TextFieldState,
     private val initialInput: String,
     overrideState: TemporaryDietEnergyDeficitFormState,
-    catchUpCapState: MaxEnergyDeficitFormState,
+    catchUpCapState: EnergyDeficitLimitFormState,
+    minDeficitState: EnergyDeficitLimitFormState,
 ) {
     private val input: String
         get() = textFieldState.text.toString()
 
     val override: TemporaryDietEnergyDeficitFormState = overrideState
 
-    val catchUpCap: MaxEnergyDeficitFormState = catchUpCapState
+    val catchUpCap: EnergyDeficitLimitFormState = catchUpCapState
+
+    val minDeficit: EnergyDeficitLimitFormState = minDeficitState
 
     val parsedValue: Double? by derivedStateOf { input.parseNonNegativeDeficit() }
 
@@ -1142,11 +1158,17 @@ internal class DietEnergyDeficitFormState(
     val overrideValue: DietEnergyDeficitOverride? by derivedStateOf { override.value }
 
     val isValid: Boolean by derivedStateOf {
-        (input.isBlank() || parsedValue != null) && override.isValid && catchUpCap.isValid
+        (input.isBlank() || parsedValue != null) &&
+            override.isValid &&
+            catchUpCap.isValid &&
+            minDeficit.isValid
     }
 
     val isModified: Boolean by derivedStateOf {
-        input != initialInput || override.isModified || catchUpCap.isModified
+        input != initialInput ||
+            override.isModified ||
+            catchUpCap.isModified ||
+            minDeficit.isModified
     }
 
     /**
@@ -1166,28 +1188,45 @@ internal fun rememberDietEnergyDeficitFormState(
     initialValue: Double?,
     initialOverride: DietEnergyDeficitOverride? = null,
     initialMaxEnergyDeficit: Double? = DEFAULT_MAX_ENERGY_DEFICIT_KCAL,
+    initialMinEnergyDeficit: Double? = null,
 ): DietEnergyDeficitFormState {
     val sanitizedInitialValue = initialValue?.takeIf { it > 0.0 }
     val textFieldState = rememberTextFieldState(sanitizedInitialValue?.formatClipZeros().orEmpty())
     val overrideState = rememberTemporaryDietEnergyDeficitFormState(initialOverride)
-    val catchUpCapState = rememberMaxEnergyDeficitFormState(initialMaxEnergyDeficit)
+    val catchUpCapState =
+        rememberEnergyDeficitLimitFormState(
+            initialValue = initialMaxEnergyDeficit,
+            suggestedValue = DEFAULT_MAX_ENERGY_DEFICIT_KCAL,
+        )
+    val minDeficitState =
+        rememberEnergyDeficitLimitFormState(
+            initialValue = initialMinEnergyDeficit,
+            suggestedValue = DEFAULT_MIN_ENERGY_DEFICIT_KCAL,
+        )
 
-    return remember(textFieldState, sanitizedInitialValue, overrideState, catchUpCapState) {
+    return remember(
+        textFieldState,
+        sanitizedInitialValue,
+        overrideState,
+        catchUpCapState,
+        minDeficitState,
+    ) {
         DietEnergyDeficitFormState(
             textFieldState = textFieldState,
             initialInput = sanitizedInitialValue?.formatClipZeros().orEmpty(),
             overrideState = overrideState,
             catchUpCapState = catchUpCapState,
+            minDeficitState = minDeficitState,
         )
     }
 }
 
 /**
- * The cap on how far the weekly balancing lowers the diet goal below the normal goal. Turned off,
- * the field keeps its text, so switching it back on restores the last cap.
+ * An optional limit on how far below the normal goal the weekly balancing puts the diet goal, at most
+ * or at least. Turned off, the field keeps its text, so switching it back on restores the last limit.
  */
 @Stable
-internal class MaxEnergyDeficitFormState(
+internal class EnergyDeficitLimitFormState(
     val textFieldState: TextFieldState,
     private val initialEnabled: Boolean,
     private val initialInput: String,
@@ -1210,14 +1249,17 @@ internal class MaxEnergyDeficitFormState(
 }
 
 @Composable
-internal fun rememberMaxEnergyDeficitFormState(initialValue: Double?): MaxEnergyDeficitFormState {
+internal fun rememberEnergyDeficitLimitFormState(
+    initialValue: Double?,
+    suggestedValue: Double,
+): EnergyDeficitLimitFormState {
     val sanitizedInitialValue = initialValue?.takeIf { it.isFinite() && it > 0.0 }
-    val initialInput = (sanitizedInitialValue ?: DEFAULT_MAX_ENERGY_DEFICIT_KCAL).formatClipZeros()
+    val initialInput = (sanitizedInitialValue ?: suggestedValue).formatClipZeros()
     val textFieldState = rememberTextFieldState(initialInput)
     val enabledState = rememberSaveable { mutableStateOf(sanitizedInitialValue != null) }
 
     return remember(textFieldState, sanitizedInitialValue, enabledState) {
-        MaxEnergyDeficitFormState(
+        EnergyDeficitLimitFormState(
             textFieldState = textFieldState,
             initialEnabled = sanitizedInitialValue != null,
             initialInput = initialInput,
@@ -1416,14 +1458,50 @@ private fun WeeklyWeightLossCalculator(state: DietEnergyDeficitFormState) {
 }
 
 @Composable
-private fun MaxEnergyDeficitForm(state: MaxEnergyDeficitFormState, dietEnergyDeficitKcal: Double?) {
+private fun MaxEnergyDeficitForm(
+    state: EnergyDeficitLimitFormState,
+    dietEnergyDeficitKcal: Double?,
+) {
+    val catchUpKcal =
+        state.parsedValue?.let { cap ->
+            (cap - (dietEnergyDeficitKcal ?: 0.0)).coerceAtLeast(0.0).roundToInt()
+        }
+    EnergyDeficitLimitForm(
+        state = state,
+        title = stringResource(Res.string.daily_goals_catch_up_cap_title),
+        description = stringResource(Res.string.daily_goals_catch_up_cap_description),
+        enabledLabel = stringResource(Res.string.daily_goals_catch_up_cap_enabled),
+        fieldLabel = stringResource(Res.string.label_max_daily_energy_deficit),
+        supportingText =
+            catchUpKcal?.let { stringResource(Res.string.daily_goals_catch_up_cap_supporting, it) },
+    )
+}
+
+@Composable
+private fun MinEnergyDeficitForm(state: EnergyDeficitLimitFormState) {
+    EnergyDeficitLimitForm(
+        state = state,
+        title = stringResource(Res.string.daily_goals_min_deficit_title),
+        description = stringResource(Res.string.daily_goals_min_deficit_description),
+        enabledLabel = stringResource(Res.string.daily_goals_min_deficit_enabled),
+        fieldLabel = stringResource(Res.string.label_min_daily_energy_deficit),
+        supportingText = stringResource(Res.string.daily_goals_min_deficit_supporting),
+    )
+}
+
+@Composable
+private fun EnergyDeficitLimitForm(
+    state: EnergyDeficitLimitFormState,
+    title: String,
+    description: String,
+    enabledLabel: String,
+    fieldLabel: String,
+    supportingText: String?,
+) {
     Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        Text(text = title, style = MaterialTheme.typography.titleMedium)
         Text(
-            text = stringResource(Res.string.daily_goals_catch_up_cap_title),
-            style = MaterialTheme.typography.titleMedium,
-        )
-        Text(
-            text = stringResource(Res.string.daily_goals_catch_up_cap_description),
+            text = description,
             style = MaterialTheme.typography.bodyMedium,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
@@ -1436,24 +1514,14 @@ private fun MaxEnergyDeficitForm(state: MaxEnergyDeficitFormState, dietEnergyDef
             horizontalArrangement = Arrangement.spacedBy(16.dp),
         ) {
             Checkbox(checked = state.enabled, onCheckedChange = null)
-            Text(
-                text = stringResource(Res.string.daily_goals_catch_up_cap_enabled),
-                style = MaterialTheme.typography.bodyMedium,
-            )
+            Text(text = enabledLabel, style = MaterialTheme.typography.bodyMedium)
         }
         AnimatedVisibility(state.enabled) {
-            val catchUpKcal =
-                state.parsedValue?.let { cap ->
-                    (cap - (dietEnergyDeficitKcal ?: 0.0)).coerceAtLeast(0.0).roundToInt()
-                }
             OutlinedTextField(
                 state = state.textFieldState,
                 modifier = Modifier.fillMaxWidth(),
-                label = { Text(stringResource(Res.string.label_max_daily_energy_deficit)) },
-                supportingText =
-                    catchUpKcal?.let {
-                        { Text(stringResource(Res.string.daily_goals_catch_up_cap_supporting, it)) }
-                    },
+                label = { Text(fieldLabel) },
+                supportingText = supportingText?.let { { Text(it) } },
                 suffix = { Text(stringResource(Res.string.unit_kcal)) },
                 isError = state.parsedValue == null,
                 keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),

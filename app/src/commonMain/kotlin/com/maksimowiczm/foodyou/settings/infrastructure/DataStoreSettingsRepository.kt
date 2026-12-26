@@ -53,6 +53,10 @@ internal class DataStoreSettingsRepository(dataStore: DataStore<Preferences>) :
             dietEnergyDeficitKcal = this[SettingsPreferencesKeys.dietEnergyDeficitKcal],
             dietEnergyDeficitOverride = this.getDietEnergyDeficitOverride(),
             maxEnergyDeficitKcal = this.getMaxEnergyDeficitKcal(),
+            minEnergyDeficitKcal =
+                this[SettingsPreferencesKeys.minEnergyDeficitKcal]?.takeIf {
+                    it.isFinite() && it > 0.0
+                },
             onboardingFinished = this[SettingsPreferencesKeys.onboardingFinished] ?: false,
             energyFormat = this.getEnergyFormat(SettingsPreferencesKeys.energyFormat),
             appLaunchInfo = this.getAppLaunchInfo(),
@@ -152,6 +156,10 @@ internal class DataStoreSettingsRepository(dataStore: DataStore<Preferences>) :
         )
         setDietEnergyDeficitOverride(updated.dietEnergyDeficitOverride)
         setMaxEnergyDeficitKcal(updated.maxEnergyDeficitKcal)
+        setWithNull(
+            SettingsPreferencesKeys.minEnergyDeficitKcal,
+            updated.minEnergyDeficitKcal?.takeIf { it.isFinite() && it > 0.0 },
+        )
         this[SettingsPreferencesKeys.onboardingFinished] = updated.onboardingFinished
         setEnergyFormat(SettingsPreferencesKeys.energyFormat, updated.energyFormat)
         setAppLaunchInfo(updated.appLaunchInfo)
@@ -539,6 +547,7 @@ private object SettingsPreferencesKeys {
     val dietEnergyDeficitOverrideKcal =
         doublePreferencesKey("settings:dietEnergyDeficitOverrideKcal")
     val maxEnergyDeficitKcal = doublePreferencesKey("settings:maxEnergyDeficitKcal")
+    val minEnergyDeficitKcal = doublePreferencesKey("settings:minEnergyDeficitKcal")
     val dietEnergyDeficitOverrideStartEpochDay =
         longPreferencesKey("settings:dietEnergyDeficitOverrideStartEpochDay")
     val dietEnergyDeficitOverrideEndEpochDay =

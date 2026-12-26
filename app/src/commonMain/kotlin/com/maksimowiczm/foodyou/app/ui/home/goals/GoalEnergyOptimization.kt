@@ -33,6 +33,7 @@ internal fun optimizedEnergyGoalKcal(
         includeExtraSavings = false,
         weeklyBalancingEnabled = weeklyBalancingEnabled,
         maxEnergyDeficitKcal = null,
+        minEnergyDeficitKcal = null,
     )
         .energyGoalKcal
 
@@ -53,6 +54,7 @@ internal fun adjustedEnergyGoalKcal(
     plannedFutureDays: List<GoalEnergyOptimizationDay> = emptyList(),
     weeklyBalancingEnabled: Boolean = true,
     maxEnergyDeficitKcal: Double? = null,
+    minEnergyDeficitKcal: Double? = null,
 ): Double =
     adjustedEnergyGoal(
             selectedDate = selectedDate,
@@ -63,6 +65,7 @@ internal fun adjustedEnergyGoalKcal(
             plannedFutureDays = plannedFutureDays,
             weeklyBalancingEnabled = weeklyBalancingEnabled,
             maxEnergyDeficitKcal = maxEnergyDeficitKcal,
+            minEnergyDeficitKcal = minEnergyDeficitKcal,
         )
         .energyGoalKcal
 
@@ -71,6 +74,9 @@ internal fun adjustedEnergyGoalKcal(
  * how far the catch-up lowers the goal: it never goes more than that below [baseEnergyGoalKcal], and
  * never above the plain diet target. What the cap leaves uncaught is not carried anywhere; the balance
  * starts over every Monday, so one excessive day cannot make the rest of the week unreachable.
+ *
+ * [minEnergyDeficitKcal] is the opposite limit: however far the week is ahead, the diet goal stays at
+ * least that much below [baseEnergyGoalKcal]. It never asks for more than the plain diet target.
  */
 internal fun adjustedEnergyGoal(
     selectedDate: LocalDate,
@@ -81,6 +87,7 @@ internal fun adjustedEnergyGoal(
     plannedFutureDays: List<GoalEnergyOptimizationDay> = emptyList(),
     weeklyBalancingEnabled: Boolean = true,
     maxEnergyDeficitKcal: Double? = null,
+    minEnergyDeficitKcal: Double? = null,
 ): AdjustedEnergyGoal =
     balancedEnergyGoal(
         selectedDate = selectedDate,
@@ -92,6 +99,7 @@ internal fun adjustedEnergyGoal(
         includeExtraSavings = true,
         weeklyBalancingEnabled = weeklyBalancingEnabled,
         maxEnergyDeficitKcal = maxEnergyDeficitKcal,
+        minEnergyDeficitKcal = minEnergyDeficitKcal,
     )
 
 internal fun energyGoalDiffersFromBase(
@@ -118,6 +126,7 @@ private fun balancedEnergyGoal(
     includeExtraSavings: Boolean,
     weeklyBalancingEnabled: Boolean,
     maxEnergyDeficitKcal: Double?,
+    minEnergyDeficitKcal: Double?,
 ): AdjustedEnergyGoal {
     val dailyTarget = baseEnergyGoalKcal - dailyEnergyDeficitKcal
     val unadjusted = AdjustedEnergyGoal(energyGoalKcal = dailyTarget, uncaughtBalanceKcal = 0.0)
@@ -170,7 +179,13 @@ private fun balancedEnergyGoal(
 
     if (selectedDayIsOverplanned) return unadjusted
 
-    val balancedGoal = (dailyTarget - dailyAdjustment).coerceAtMost(baseEnergyGoalKcal)
+    // The minimum only limits the savings: one above the diet deficit keeps the plain diet target.
+    val minDeficit =
+        minEnergyDeficitKcal
+            ?.takeIf { dietMode && it > 0.0 }
+            ?.let { minOf(it, dailyEnergyDeficitKcal) } ?: 0.0
+    val balancedGoal =
+        (dailyTarget - dailyAdjustment).coerceAtMost(baseEnergyGoalKcal - minDeficit)
     val maxDeficit = maxEnergyDeficitKcal?.takeIf { dietMode && it > 0.0 }
     // The cap only limits the catch-up: a deficit above it keeps the plain diet target.
     val floor =

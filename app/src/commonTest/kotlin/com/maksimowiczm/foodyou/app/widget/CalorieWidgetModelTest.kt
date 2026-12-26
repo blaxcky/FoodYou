@@ -389,4 +389,32 @@ class CalorieWidgetModelTest {
         // The optimized goal keeps catching up the whole surplus: 2200 - 2000 / 6.
         assertEquals(1867, model.optimizedGoalKcal)
     }
+
+    @Test
+    fun minEnergyDeficitLowersOnlyTheDietGoal() {
+        val model =
+            calorieWidgetModel(
+                today = LocalDate(2026, 11, 17),
+                eatenKcal = 0.0,
+                burnedKcal = 0.0,
+                baseGoalKcal = 2_200.0,
+                dietEnergyDeficitKcal = 250.0,
+                previousDays =
+                    listOf(
+                        GoalEnergyOptimizationDay(
+                            date = LocalDate(2026, 11, 16),
+                            consumedEnergyKcal = 200.0,
+                            baseEnergyGoalKcal = 2_200.0,
+                            burnedEnergyKcal = 0.0,
+                            dietEnergyDeficitKcal = 250.0,
+                        )
+                    ),
+                minEnergyDeficitKcal = 125.0,
+            )
+
+        assertEquals(2075, model.dietGoalKcal)
+        assertEquals(2200, model.normalGoalKcal)
+        // Savings never raise the optimized goal, so it equals the normal one and stays hidden.
+        assertNull(model.optimizedGoalKcal)
+    }
 }

@@ -537,6 +537,28 @@ class DataStoreSettingsRepositoryTest {
     }
 
     @Test
+    fun minEnergyDeficitIsOffByDefaultRoundTripsAndCanBeTurnedOff() = runTest {
+        val repository = DataStoreSettingsRepository(InMemoryPreferencesDataStore())
+
+        assertNull(repository.observe().first().minEnergyDeficitKcal)
+
+        repository.update { copy(minEnergyDeficitKcal = 125.0) }
+        assertEquals(125.0, repository.observe().first().minEnergyDeficitKcal)
+
+        repository.update { copy(minEnergyDeficitKcal = null) }
+        assertNull(repository.observe().first().minEnergyDeficitKcal)
+    }
+
+    @Test
+    fun invalidStoredMinEnergyDeficitTurnsItOff() = runTest {
+        val preferences =
+            mutablePreferencesOf(doublePreferencesKey("settings:minEnergyDeficitKcal") to -5.0)
+        val repository = DataStoreSettingsRepository(InMemoryPreferencesDataStore(preferences))
+
+        assertNull(repository.observe().first().minEnergyDeficitKcal)
+    }
+
+    @Test
     fun dietEnergyDeficitOverrideDefaultsToNull() = runTest {
         val repository = DataStoreSettingsRepository(InMemoryPreferencesDataStore())
 

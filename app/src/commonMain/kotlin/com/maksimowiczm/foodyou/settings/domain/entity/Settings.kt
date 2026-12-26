@@ -23,6 +23,11 @@ data class Settings(
      * catch up the whole week's balance however low the goal gets. Only the diet goal is capped.
      */
     val maxEnergyDeficitKcal: Double? = DEFAULT_MAX_ENERGY_DEFICIT_KCAL,
+    /**
+     * How far, at least, the diet goal stays below the normal goal when the week is ahead of the
+     * diet; null lets the savings raise it up to the normal goal. Only the diet goal is affected.
+     */
+    val minEnergyDeficitKcal: Double? = null,
     val onboardingFinished: Boolean,
     val energyFormat: EnergyFormat,
     val appLaunchInfo: AppLaunchInfo,
@@ -156,6 +161,9 @@ const val DEFAULT_LOCKED_DAY_SURPLUS_KCAL = 500.0
 
 /** A 500-600 kcal diet deficit plus a moderate catch-up of a day over the goal. */
 const val DEFAULT_MAX_ENERGY_DEFICIT_KCAL = 800.0
+
+/** Suggested when the user turns the minimum deficit on; it is off by default. */
+const val DEFAULT_MIN_ENERGY_DEFICIT_KCAL = 125.0
 
 fun Settings.lockedDaySurplus(date: LocalDate): LockedDaySurplus? =
     lockedDaySurpluses.firstOrNull { it.date == date }

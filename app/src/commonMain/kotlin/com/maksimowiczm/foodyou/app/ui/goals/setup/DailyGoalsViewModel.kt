@@ -35,6 +35,7 @@ internal class DailyGoalsViewModel(
                     dietEnergyDeficitKcal = settings.dietEnergyDeficitKcal,
                     dietEnergyDeficitOverride = settings.dietEnergyDeficitOverride,
                     maxEnergyDeficitKcal = settings.maxEnergyDeficitKcal,
+                    minEnergyDeficitKcal = settings.minEnergyDeficitKcal,
                     defaultLockedDaySurplusKcal = settings.defaultLockedDaySurplusKcal,
                 )
             }
@@ -53,6 +54,7 @@ internal class DailyGoalsViewModel(
         dietEnergyDeficitKcal: Double?,
         dietEnergyDeficitOverride: DietEnergyDeficitOverride?,
         maxEnergyDeficitKcal: Double?,
+        minEnergyDeficitKcal: Double?,
         defaultLockedDaySurplusKcal: Double,
     ) {
         viewModelScope.launch {
@@ -68,6 +70,7 @@ internal class DailyGoalsViewModel(
                     dietEnergyDeficitKcal = sanitizedDeficit,
                     dietEnergyDeficitOverride = sanitizedOverride,
                     maxEnergyDeficitKcal = maxEnergyDeficitKcal?.takeIf { it.isFinite() && it > 0.0 },
+                    minEnergyDeficitKcal = minEnergyDeficitKcal?.takeIf { it.isFinite() && it > 0.0 },
                     defaultLockedDaySurplusKcal =
                         defaultLockedDaySurplusKcal.takeIf { it.isFinite() && it >= 0.0 }
                             ?: 500.0,
@@ -94,5 +97,6 @@ internal data class DailyGoalsSetupState(
     val dietEnergyDeficitKcal: Double?,
     val dietEnergyDeficitOverride: DietEnergyDeficitOverride?,
     val maxEnergyDeficitKcal: Double?,
+    val minEnergyDeficitKcal: Double?,
     val defaultLockedDaySurplusKcal: Double,
 )

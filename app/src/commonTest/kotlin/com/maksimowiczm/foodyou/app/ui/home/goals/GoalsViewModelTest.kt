@@ -269,6 +269,39 @@ class GoalsViewModelTest {
         assertEquals(null, optimized.uncaughtBalanceKcal)
     }
 
+    @Test
+    fun minEnergyDeficitLowersOnlyTheDietSummary() {
+        val tuesday = LocalDate(2026, 11, 17)
+        val monday =
+            GoalEnergyOptimizationDay(
+                date = LocalDate(2026, 11, 16),
+                consumedEnergyKcal = 200.0,
+                baseEnergyGoalKcal = 2_200.0,
+                burnedEnergyKcal = 0.0,
+                dietEnergyDeficitKcal = 250.0,
+            )
+        fun summary(mode: CardGoalDisplayMode) =
+            mode.summary(
+                selectedDate = tuesday,
+                calculationDate = tuesday,
+                baseEnergyGoalKcal = 2_200.0,
+                dietEnergyDeficitKcal = 250.0,
+                previousDays = listOf(monday),
+                plannedFutureDays = emptyList(),
+                weeklyBalancingEnabled = true,
+                maxEnergyDeficitKcal = 800.0,
+                minEnergyDeficitKcal = 125.0,
+            )
+
+        val diet = summary(CardGoalDisplayMode.Diet)
+
+        assertEquals(2_075, diet.energyGoal)
+        assertEquals(true, diet.showEnergyGoalValue)
+        assertEquals(null, diet.uncaughtBalanceKcal)
+        assertEquals(2_200, summary(CardGoalDisplayMode.Optimized).energyGoal)
+        assertEquals(2_200, summary(CardGoalDisplayMode.Normal).energyGoal)
+    }
+
     private fun runViewModelTest(block: suspend TestScope.() -> Unit) = runTest {
         Dispatchers.setMain(UnconfinedTestDispatcher(testScheduler))
         try {

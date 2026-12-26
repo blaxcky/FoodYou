@@ -966,6 +966,11 @@
     <string name="daily_goals_catch_up_cap_description">Nach einem Tag über dem Ziel sinkt das Diätziel der restlichen Wochentage höchstens so weit unter das Normalziel. Was übrig bleibt, verfällt am Montag. Das Optimiert-Ziel zeigt weiterhin die ganze Bilanz.</string>
     <string name="label_max_daily_energy_deficit">Max. Defizit pro Tag</string>
     <string name="daily_goals_catch_up_cap_supporting">Holt zusätzlich zu deinem Defizit höchstens %1$d kcal am Tag auf. Leitlinien empfehlen 500–600 kcal Defizit.</string>
+    <string name="daily_goals_min_deficit_title">Immer etwas sparen</string>
+    <string name="daily_goals_min_deficit_enabled">Mindest-Defizit festlegen</string>
+    <string name="daily_goals_min_deficit_description">Auch wenn du der Woche voraus bist, bleibt das Diätziel mindestens so weit unter dem Normalziel.</string>
+    <string name="label_min_daily_energy_deficit">Min. Defizit pro Tag</string>
+    <string name="daily_goals_min_deficit_supporting">Mehr als dein tägliches Defizit wird dadurch nie verlangt.</string>
     <string name="goals_uncaught_balance">%1$d kcal werden diese Woche nicht mehr aufgeholt</string>
     <string name="weekly_diet_outlook_best_case">bestenfalls</string>
     <string name="weekly_diet_outlook_over_diet_goal">kcal über Diät-Ziel</string>

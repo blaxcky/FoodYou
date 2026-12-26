@@ -341,6 +341,7 @@ internal class GoalsViewModel(
                                 plannedFutureDays = plannedFuture,
                                 weeklyBalancingEnabled = weeklyBalancingEnabled,
                                 maxEnergyDeficitKcal = settings.maxEnergyDeficitKcal,
+                                minEnergyDeficitKcal = settings.minEnergyDeficitKcal,
                             )
                         }
                     val selectedGoalDisplaySummary =
@@ -689,6 +690,7 @@ internal fun GoalDisplayMode.summary(
     plannedFutureDays: List<GoalEnergyOptimizationDay>,
     weeklyBalancingEnabled: Boolean,
     maxEnergyDeficitKcal: Double?,
+    minEnergyDeficitKcal: Double? = null,
 ): GoalDisplaySummaryModel {
     val adjustedGoal =
         if (this != GoalDisplayMode.Normal) {
@@ -705,9 +707,11 @@ internal fun GoalDisplayMode.summary(
                 previousDays = previousDays,
                 plannedFutureDays = plannedFutureDays,
                 weeklyBalancingEnabled = weeklyBalancingEnabled,
-                // Only the diet goal is capped; the optimized goal shows the whole balance.
+                // Only the diet goal is limited; the optimized goal shows the whole balance.
                 maxEnergyDeficitKcal =
                     maxEnergyDeficitKcal.takeIf { this == GoalDisplayMode.Diet },
+                minEnergyDeficitKcal =
+                    minEnergyDeficitKcal.takeIf { this == GoalDisplayMode.Diet },
             )
         } else {
             null
