@@ -683,6 +683,57 @@ class GoalsCardScreenshotTest {
         )
     }
 
+    /** With the Optimized goal turned off, the Diet goal's value sits in the ring's opening. */
+    @Test
+    fun dietGoalInRingOpeningPhone() {
+        val states =
+            mapOf(
+                "day-start" to DietOnlyFixture.copy(energy = 0, burnedEnergy = 0, netEnergy = 0),
+                "midday" to DietOnlyFixture,
+                "exceeded" to DietOnlyFixture.copy(energy = 2184, netEnergy = 1850),
+                "budget-used-up" to
+                    DietOnlyFixture.copy(
+                        goalDisplaySummaries =
+                            DietOnlyFixture.goalDisplaySummaries.map {
+                                if (it.mode == GoalDisplayMode.Diet) it.copy(energyGoal = -240)
+                                else it
+                            }
+                    ),
+                "small-thick-ring" to
+                    DietOnlyFixture.copy(gaugeSizePercent = 80, gaugeStrokeWidthPercent = 200),
+            )
+        states.forEach { (name, fixture) ->
+            captureGoalsCard(
+                filePath = "GoalsCardScreenshotTest.diet-in-ring-$name-phone.png",
+                fixture = fixture,
+                width = 414,
+                height = 320,
+            )
+        }
+    }
+
+    @Test
+    fun dietGoalInRingOpeningLargeFont() {
+        captureGoalsCard(
+            filePath = "GoalsCardScreenshotTest.diet-in-ring-large-font.png",
+            fixture = DietOnlyFixture,
+            width = 414,
+            height = 360,
+            fontScale = 1.25f,
+        )
+    }
+
+    /** Today's target takes the room in the ring, so the Diet goal's value moves below it. */
+    @Test
+    fun dietGoalBelowRingWithTodayTarget() {
+        captureGoalsCard(
+            filePath = "GoalsCardScreenshotTest.diet-below-ring-today-target.png",
+            fixture = DietOnlyFixture.copy(todayRemainingEnergy = 720),
+            width = 414,
+            height = 360,
+        )
+    }
+
     @Test
     fun ringGoalZonesAllExceededPhone() {
         captureGoalsCard(
@@ -1104,6 +1155,18 @@ class GoalsCardScreenshotTest {
                             energyGoal = 1165,
                             showEnergyGoalValue = true,
                         ),
+                    ),
+            )
+
+        val DietOnlyFixture =
+            RingZonesFixture.copy(
+                energy = 1454,
+                netEnergy = 1120,
+                optimizedGoalEnabled = false,
+                goalDisplaySummaries =
+                    listOf(
+                        GoalDisplaySummaryModel(GoalDisplayMode.Normal, 2100, true),
+                        GoalDisplaySummaryModel(GoalDisplayMode.Diet, 1600, true),
                     ),
             )
 
