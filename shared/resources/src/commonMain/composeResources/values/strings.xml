@@ -980,8 +980,11 @@
     <string name="ai_settings_status_cloud_no_key">Cloud · API key missing</string>
     <string name="ai_settings_vision_cpu">Image analysis on the CPU</string>
     <string name="ai_settings_vision_cpu_help">Slower. For comparison if displays aren't recognized with the GPU.</string>
-    <string name="ai_settings_gemini_model">Gemini model</string>
     <string name="ai_settings_model">Model</string>
+    <string name="ai_settings_model_newest">%1$s (latest)</string>
+    <string name="ai_settings_model_current">%1$s · currently %2$s</string>
+    <string name="ai_settings_model_fixed">Fixed version</string>
+    <string name="gemini_flash">Fast and economical</string>
     <string name="ai_settings_custom_model">Custom model ID</string>
     <string name="ai_settings_effort">Reasoning effort</string>
     <string name="ai_settings_effort_help">Higher effort can take longer and cost more.</string>

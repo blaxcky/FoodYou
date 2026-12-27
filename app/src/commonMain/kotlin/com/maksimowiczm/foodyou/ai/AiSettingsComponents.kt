@@ -175,31 +175,35 @@ internal fun aiEffortLabel(effort: String?): String = when (effort) {
     else -> effort
 }
 
+/** One entry of the model menu; [model] is the stored value, a fixed ID or an automatic choice. */
+internal data class ModelChoice(val model: String, val title: String, val description: String)
+
 /**
- * Model and reasoning-effort rows for one OpenAI or Claude task. [models] pairs each known model ID with a short
- * description; any other ID is entered as a custom model whose effort is free text.
+ * Model and reasoning-effort rows for one cloud task. Any model outside [models] is entered as a custom ID, whose
+ * effort is free text. Without [supportedEfforts] the provider has no effort setting.
  */
 @Composable
 internal fun CloudTaskFields(
     model: String,
     effort: String?,
-    models: List<Pair<String, String>>,
-    supportedEfforts: (String) -> List<String>?,
+    models: List<ModelChoice>,
+    supportedEfforts: ((String) -> List<String>?)?,
     enabled: Boolean,
     onChange: (model: String, effort: String?) -> Unit,
 ) {
-    var custom by remember(model) { mutableStateOf(models.none { it.first == model }) }
+    var custom by remember(model, models) { mutableStateOf(models.none { it.model == model }) }
+    val selected = models.firstOrNull { it.model == model && !custom }
     var reset by remember { mutableStateOf(false) }
-    val keptEffort = { newModel: String -> effort?.takeIf { supportedEfforts(newModel)?.contains(it) == true } }
+    val keptEffort = { newModel: String -> effort?.takeIf { supportedEfforts?.invoke(newModel)?.contains(it) == true } }
     AiDropdownRow(
         label = stringResource(Res.string.ai_settings_model),
-        value = if (custom) stringResource(Res.string.ai_settings_custom_model) else model,
-        supporting = models.firstOrNull { it.first == model && !custom }?.second,
+        value = selected?.title ?: stringResource(Res.string.ai_settings_custom_model),
+        supporting = selected?.description,
         enabled = enabled,
     ) { close ->
-        models.forEach { (id, description) ->
+        models.forEach { (id, title, description) ->
             DropdownMenuItem(
-                text = { Column { Text(id); Text(description, style = MaterialTheme.typography.bodySmall) } },
+                text = { Column { Text(title); Text(description, style = MaterialTheme.typography.bodySmall) } },
                 onClick = {
                     val kept = keptEffort(id)
                     reset = effort != null && kept == null
@@ -216,6 +220,7 @@ internal fun CloudTaskFields(
             label = { Text(stringResource(Res.string.ai_settings_custom_model)) }, singleLine = true, enabled = enabled,
             modifier = Modifier.fillMaxWidth())
     }
+    if (supportedEfforts == null) return
     val efforts = supportedEfforts(model)
     if (efforts == null) AiSettingsBlock {
         OutlinedTextField(effort.orEmpty(), { onChange(model, it.trim().takeIf(String::isNotEmpty)) },

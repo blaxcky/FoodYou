@@ -212,6 +212,7 @@ fun QuickCaptureScreen(
     val aiSettings by ai.settings.collectAsStateWithLifecycle()
     val aiDownloads by ai.downloads.collectAsStateWithLifecycle()
     val aiProgress by ai.analysis.collectAsStateWithLifecycle()
+    val aiCloudModels by ai.cloudModels.collectAsStateWithLifecycle()
     val aiCanStart =
         aiDownloads.values.none { it.running } &&
             if (aiSettings.provider.localModel != null) aiDownloads[aiSettings.provider]?.ready == true
@@ -422,6 +423,7 @@ fun QuickCaptureScreen(
                             configured = when (aiSettings.nutritionProvider) {
                                 NutritionProvider.OpenAI -> aiSettings.openAi.hasApiKey
                                 NutritionProvider.Claude -> aiSettings.claude.hasApiKey
+                                NutritionProvider.Gemini -> aiSettings.hasApiKey
                             },
                             provider = if (nutritionRunning) nutritionRequestProvider ?: aiSettings.nutritionProvider else aiSettings.nutritionProvider,
                             onSelectProvider = { provider ->
@@ -460,7 +462,7 @@ fun QuickCaptureScreen(
                             onReanalyze = { ai.startAnalysis(true) },
                             onSettings = onAiSettings,
                             onResume = { ai.startAnalysis() },
-                            modelLabel = aiSettings.photoModelLabel(),
+                            modelLabel = aiSettings.photoModelLabel(aiCloudModels),
                         )
                         QuickCapturePhotos(
                             entries = entries.filter { it.isPendingPhoto },

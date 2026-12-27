@@ -54,6 +54,7 @@ import org.koin.compose.koinInject
 internal data class AiSettingsDraft(
     val provider: AiProvider,
     val geminiModel: String,
+    val geminiNutritionModel: String,
     val visionOnCpu: Boolean,
     val openAi: OpenAiSettings,
     val claude: ClaudeSettings,
@@ -71,12 +72,14 @@ private val AiSettingsDraftSaver = listSaver<AiSettingsDraft, Any?>(
         listOf(it.provider.name, it.geminiModel, it.visionOnCpu, it.nutritionProvider.name,
             it.openAi.photo.model, it.openAi.photo.effort, it.openAi.nutrition.model, it.openAi.nutrition.effort,
             it.openAi.photoParallelism, it.claude.photo.model, it.claude.photo.effort, it.claude.nutrition.model,
-            it.claude.nutrition.effort, it.claude.photoParallelism, it.backgroundPhotoAnalysisEnabled, it.promptShareTarget.name)
+            it.claude.nutrition.effort, it.claude.photoParallelism, it.backgroundPhotoAnalysisEnabled, it.promptShareTarget.name,
+            it.geminiNutritionModel)
     },
     restore = { v ->
         AiSettingsDraft(
             provider = AiProvider.valueOf(v[0] as String),
             geminiModel = v[1] as String,
+            geminiNutritionModel = v.getOrNull(16) as? String ?: autoModel("flash"),
             visionOnCpu = v[2] as Boolean,
             openAi = OpenAiSettings(OpenAiTask(v[4] as String, v[5] as String?), OpenAiTask(v[6] as String, v[7] as String?),
                 photoParallelism = v[8] as Int),
@@ -91,7 +94,7 @@ private val AiSettingsDraftSaver = listSaver<AiSettingsDraft, Any?>(
 )
 
 internal fun AiSettings.toDraft() = AiSettingsDraft(
-    provider, model, visionOnCpu, openAi.copy(hasApiKey = false), claude.copy(hasApiKey = false), nutritionProvider, backgroundPhotoAnalysisEnabled,
+    provider, model, geminiNutritionModel, visionOnCpu, openAi.copy(hasApiKey = false), claude.copy(hasApiKey = false), nutritionProvider, backgroundPhotoAnalysisEnabled,
     promptShareTarget,
 )
 
@@ -102,6 +105,7 @@ private fun AiSettingsDraft.rebase(old: AiSettingsDraft, new: AiSettingsDraft): 
         backgroundPhotoAnalysisEnabled = pick(backgroundPhotoAnalysisEnabled, old.backgroundPhotoAnalysisEnabled, new.backgroundPhotoAnalysisEnabled),
         provider = pick(provider, old.provider, new.provider),
         geminiModel = pick(geminiModel, old.geminiModel, new.geminiModel),
+        geminiNutritionModel = pick(geminiNutritionModel, old.geminiNutritionModel, new.geminiNutritionModel),
         visionOnCpu = pick(visionOnCpu, old.visionOnCpu, new.visionOnCpu),
         openAi = pick(openAi, old.openAi, new.openAi),
         claude = pick(claude, old.claude, new.claude),
@@ -133,6 +137,7 @@ private val NutritionProvider.keyProvider: AiProvider
     get() = when (this) {
         NutritionProvider.OpenAI -> AiProvider.OpenAI
         NutritionProvider.Claude -> AiProvider.Claude
+        NutritionProvider.Gemini -> AiProvider.Gemini
     }
 
 private val keyProviders = listOf(AiProvider.Gemini, AiProvider.OpenAI, AiProvider.Claude)
@@ -143,6 +148,8 @@ fun AiSettingsScreen(onBack: () -> Unit) {
     val settings by controller.settings.collectAsStateWithLifecycle()
     val downloads by controller.downloads.collectAsStateWithLifecycle()
     val analysis by controller.analysis.collectAsStateWithLifecycle()
+    val cloudModels by controller.cloudModels.collectAsStateWithLifecycle()
+    LaunchedEffect(settings) { controller.refreshCloudModels() }
     val scope = rememberCoroutineScope()
     val snackbar = remember { SnackbarHostState() }
     var report by remember { mutableStateOf<String?>(null) }
@@ -175,11 +182,14 @@ fun AiSettingsScreen(onBack: () -> Unit) {
                     controller.saveOpenAi(draft.openAi, draft.openAiKey)
                 if (draft.claude != saved.claude.copy(hasApiKey = false) || draft.claudeKey != null)
                     controller.saveClaude(draft.claude, draft.claudeKey)
+                if (draft.geminiNutritionModel != saved.geminiNutritionModel) controller.saveGeminiNutritionModel(draft.geminiNutritionModel)
                 if (draft.nutritionProvider != saved.nutritionProvider) controller.saveNutritionProvider(draft.nutritionProvider)
                 if (draft.promptShareTarget != saved.promptShareTarget) controller.savePromptShareTarget(draft.promptShareTarget)
                 if (draft.backgroundPhotoAnalysisEnabled != saved.backgroundPhotoAnalysisEnabled)
                     controller.saveBackgroundPhotoAnalysis(draft.backgroundPhotoAnalysisEnabled)
                 controller.reconcileBackgroundAnalysis()
+                // A replaced key does not change the settings, but may offer other models.
+                scope.launch { controller.refreshCloudModels() }
                 savedMessage
             } catch (e: CancellationException) { throw e
             } catch (_: Exception) { failedMessage }
@@ -206,12 +216,14 @@ fun AiSettingsScreen(onBack: () -> Unit) {
             } else when (saved.nutritionProvider) {
                 NutritionProvider.OpenAI -> controller.testOpenAi(true)
                 NutritionProvider.Claude -> controller.testClaude(true)
+                NutritionProvider.Gemini -> controller.testGeminiNutrition()
             }
         } },
         onDownload = controller::startDownload,
         onPause = controller::pauseDownload,
         onDelete = controller::deleteModel,
         onDiagnostics = { scope.launch { report = controller.diagnosticReport() } },
+        cloudModels = cloudModels,
     )
 }
 
@@ -230,6 +242,7 @@ internal fun AiSettingsContent(
     onPause: () -> Unit = {},
     onDelete: (AiProvider) -> Unit = {},
     onDiagnostics: () -> Unit = {},
+    cloudModels: Map<AiProvider, List<CloudModel>> = emptyMap(),
 ) {
     var baseline by rememberSaveable(stateSaver = AiSettingsDraftSaver) { mutableStateOf(settings.toDraft()) }
     var draft by rememberSaveable(stateSaver = AiSettingsDraftSaver) { mutableStateOf(baseline) }
@@ -247,7 +260,8 @@ internal fun AiSettingsContent(
     val dirty = draft != baseline
     val baseChanged = provider != baseline.provider || draft.geminiModel != baseline.geminiModel ||
         draft.visionOnCpu != baseline.visionOnCpu || draft.geminiKey != null
-    val valid = draft.geminiModel.isNotBlank() && listOf(
+    val valid = listOf(
+        draft.geminiModel, draft.geminiNutritionModel,
         draft.openAi.photo.model, draft.openAi.nutrition.model, draft.claude.photo.model, draft.claude.nutrition.model,
     ).none(String::isBlank)
     if (confirmDelete) AlertDialog(
@@ -362,13 +376,10 @@ internal fun AiSettingsContent(
                             onClick = { draft = draft.copy(visionOnCpu = !draft.visionOnCpu) },
                         )
                     }
-                    AiProvider.Gemini -> AiSettingsBlock {
-                        OutlinedTextField(value = draft.geminiModel, onValueChange = { draft = draft.copy(geminiModel = it) },
-                            label = { Text(stringResource(Res.string.ai_settings_gemini_model)) },
-                            singleLine = true, enabled = !busy, modifier = Modifier.fillMaxWidth())
-                    }
+                    AiProvider.Gemini -> CloudTaskFields(draft.geminiModel, null, modelChoices(provider, cloudModels, web = false),
+                        supportedEfforts = null, !busy) { model, _ -> draft = draft.copy(geminiModel = model) }
                     AiProvider.OpenAI -> {
-                        CloudTaskFields(draft.openAi.photo.model, draft.openAi.photo.effort, openAiModelChoices(),
+                        CloudTaskFields(draft.openAi.photo.model, draft.openAi.photo.effort, modelChoices(provider, cloudModels, web = false),
                             ::supportedEfforts, !busy) { model, effort ->
                             draft = draft.copy(openAi = draft.openAi.copy(photo = OpenAiTask(model, effort)))
                         }
@@ -377,8 +388,8 @@ internal fun AiSettingsContent(
                         }
                     }
                     AiProvider.Claude -> {
-                        CloudTaskFields(draft.claude.photo.model, draft.claude.photo.effort, claudeModelChoices(),
-                            ::claudeSupportedEfforts, !busy) { model, effort ->
+                        CloudTaskFields(draft.claude.photo.model, draft.claude.photo.effort, modelChoices(provider, cloudModels, web = false),
+                            claudeEfforts(cloudModels, web = false), !busy) { model, effort ->
                             draft = draft.copy(claude = draft.claude.copy(photo = ClaudeTask(model, effort)))
                         }
                         ParallelismRow(draft.claude.photoParallelism, !busy) {
@@ -415,19 +426,27 @@ internal fun AiSettingsContent(
             val nutritionKeyProvider = draft.nutritionProvider.keyProvider
             AiNote(
                 stringResource(Res.string.ai_settings_nutrition_privacy,
-                    if (nutritionKeyProvider == AiProvider.Claude) "Anthropic" else "OpenAI"),
+                    when (draft.nutritionProvider) {
+                        NutritionProvider.OpenAI -> "OpenAI"
+                        NutritionProvider.Claude -> "Anthropic"
+                        NutritionProvider.Gemini -> "Google"
+                    }),
                 Icons.Outlined.Shield,
             )
             if (!settings.hasKey(nutritionKeyProvider)) MissingKeyNote(nutritionKeyProvider)
             AiSettingsGroup {
                 when (draft.nutritionProvider) {
                     NutritionProvider.OpenAI -> CloudTaskFields(draft.openAi.nutrition.model, draft.openAi.nutrition.effort,
-                        openAiModelChoices(), ::supportedEfforts, !busy) { model, effort ->
+                        modelChoices(nutritionKeyProvider, cloudModels, web = true), ::supportedEfforts, !busy) { model, effort ->
                         draft = draft.copy(openAi = draft.openAi.copy(nutrition = OpenAiTask(model, effort)))
                     }
                     NutritionProvider.Claude -> CloudTaskFields(draft.claude.nutrition.model, draft.claude.nutrition.effort,
-                        claudeModelChoices(), ::claudeSupportedEfforts, !busy) { model, effort ->
+                        modelChoices(nutritionKeyProvider, cloudModels, web = true), claudeEfforts(cloudModels, web = true), !busy) { model, effort ->
                         draft = draft.copy(claude = draft.claude.copy(nutrition = ClaudeTask(model, effort)))
+                    }
+                    NutritionProvider.Gemini -> CloudTaskFields(draft.geminiNutritionModel, null,
+                        modelChoices(nutritionKeyProvider, cloudModels, web = true), supportedEfforts = null, !busy) { model, _ ->
+                        draft = draft.copy(geminiNutritionModel = model)
                     }
                 }
             }
@@ -484,9 +503,9 @@ internal fun AiSettingsContent(
                 if (localModel == null) AiSettingsRow(
                     headline = stringResource(Res.string.ai_settings_test_photo),
                     supporting = saveFirst ?: when (provider) {
-                        AiProvider.OpenAI -> "${settings.openAi.photo.model} · ${aiEffortLabel(settings.openAi.photo.effort)}"
-                        AiProvider.Claude -> "${settings.claude.photo.model} · ${aiEffortLabel(settings.claude.photo.effort)}"
-                        else -> settings.model
+                        AiProvider.OpenAI -> "${cloudModelLabel(settings.openAi.photo.model, cloudModels[provider])} · ${aiEffortLabel(settings.openAi.photo.effort)}"
+                        AiProvider.Claude -> "${cloudModelLabel(settings.claude.photo.model, cloudModels[provider])} · ${aiEffortLabel(settings.claude.photo.effort)}"
+                        else -> cloudModelLabel(settings.model, cloudModels[provider])
                     },
                     trailing = { Icon(Icons.Outlined.PlayArrow, contentDescription = null) },
                     enabled = !busy && !dirty && settings.hasKey(provider),
@@ -524,14 +543,35 @@ private fun providerStatus(provider: AiProvider, downloads: Map<AiProvider, Mode
 }
 
 @Composable
-private fun openAiModelChoices(): List<Pair<String, String>> = openAiModels.zip(listOf(
-    stringResource(Res.string.openai_luna), stringResource(Res.string.openai_terra), stringResource(Res.string.openai_sol), stringResource(Res.string.openai_astra),
-))
+private fun modelLines(provider: AiProvider): List<Pair<String, String>> = when (provider) {
+    AiProvider.OpenAI -> openAiModelLines.zip(listOf(
+        stringResource(Res.string.openai_luna), stringResource(Res.string.openai_terra), stringResource(Res.string.openai_sol), stringResource(Res.string.openai_astra),
+    ))
+    AiProvider.Claude -> claudeModelLines.zip(listOf(
+        stringResource(Res.string.claude_luna), stringResource(Res.string.claude_sol), stringResource(Res.string.claude_astra),
+    ))
+    AiProvider.Gemini -> listOf("flash" to stringResource(Res.string.gemini_flash))
+    AiProvider.Local, AiProvider.LocalE2B -> emptyList()
+}
 
+/** The newest model of each line first, then every model the provider currently offers as a fixed version. */
 @Composable
-private fun claudeModelChoices(): List<Pair<String, String>> = claudeModels.zip(listOf(
-    stringResource(Res.string.claude_luna), stringResource(Res.string.claude_sol), stringResource(Res.string.claude_astra),
-))
+private fun modelChoices(provider: AiProvider, cloudModels: Map<AiProvider, List<CloudModel>>, web: Boolean): List<ModelChoice> {
+    val models = cloudModels[provider].orEmpty()
+    val fixed = stringResource(Res.string.ai_settings_model_fixed)
+    return modelLines(provider).map { (line, description) ->
+        val model = autoModel(line)
+        val current = newestModel(model, models, web)?.id
+        ModelChoice(model, stringResource(Res.string.ai_settings_model_newest, line.replaceFirstChar(Char::uppercase)),
+            if (current == null) description else stringResource(Res.string.ai_settings_model_current, description, current))
+    } + models.filter { if (web) it.webSearch else it.images }.map { ModelChoice(it.id, it.id, fixed) }
+}
+
+/** Prefers the levels Anthropic reports for the model behind the choice. */
+private fun claudeEfforts(cloudModels: Map<AiProvider, List<CloudModel>>, web: Boolean): (String) -> List<String>? = { model ->
+    val models = cloudModels[AiProvider.Claude].orEmpty()
+    (newestModel(model, models, web) ?: models.firstOrNull { it.id == model })?.efforts ?: claudeSupportedEfforts(model)
+}
 
 @Composable
 private fun ParallelismRow(value: Int, enabled: Boolean, onChange: (Int) -> Unit) {

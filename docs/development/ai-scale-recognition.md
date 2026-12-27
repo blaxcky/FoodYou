@@ -26,7 +26,26 @@ Es werden weder Lebensmittel noch Nährwerte geschätzt.
   https://huggingface.co/litert-community/gemma-4-E2B-it-litert-lm
   (Apache 2.0). Modellgewichte werden nicht mit dem APK ausgeliefert.
 - Online: Gemini `generateContent` mit JPEG-Inline-Daten und `x-goog-api-key`.
-  Modellname ist editierbar; Vorauswahl `gemini-3.8-flash`. Kein Cloud-Fallback.
+  Kein Cloud-Fallback.
+
+### Cloud-Modelle
+
+Eine Modelleinstellung ist entweder eine feste ID oder `auto:<Linie>`, z. B. `auto:opus` (Vorgabe:
+`auto:sonnet`, `auto:luna`/`auto:sol`, `auto:flash`). `CloudModelCatalog` löst die Linie vor jeder
+Anfrage über die Modellliste des Anbieters auf und hält die Liste sechs Stunden im Speicher:
+
+- Anthropic: Linie (`line`), Erscheinungsdatum, Bild-, Websuche- und Denkaufwand-Unterstützung
+  stehen in der Antwort. Es zählt das neueste aktive Modell, das die Aufgabe unterstützt.
+- OpenAI: Die Liste nennt keine Fähigkeiten. Linie und Version stammen aus IDs der Form
+  `gpt-<Version>-<luna|terra|sol|astra>`; ein neues Namensschema erfordert eine Codeänderung.
+- Google: Der Alias `gemini-flash-latest` hat Vorrang, sonst das höchste `gemini-<Version>-flash`.
+
+Ist die Liste nicht abrufbar, gilt der letzte bekannte Stand, danach die IDs in `fallbackModels`.
+Gespeicherte IDs, die frühere Versionen fest anboten, werden einmalig auf ihre Linie umgestellt
+(Markierung `models.auto`); eigene IDs und spätere feste Auswahlen bleiben unverändert.
+
+Nährwerte mit Websuche gibt es für OpenAI, Claude und Gemini. Gemini verwendet `google_search` in
+`generateContent`; Antworten ohne erkennbare Suche werden wie bei den anderen Anbietern verworfen.
 
 Modell, Teildownload, KI-Konfiguration und verschlüsselter API-Key liegen unter
 `Context.noBackupFilesDir/ai`. Der vorhandene vollständige Backup-Export kopiert diesen

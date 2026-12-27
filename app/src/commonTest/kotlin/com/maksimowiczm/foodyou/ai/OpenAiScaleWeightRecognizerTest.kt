@@ -22,7 +22,7 @@ class OpenAiScaleWeightRecognizerTest {
                     headersOf(HttpHeaders.RetryAfter, "2")) else respond(success)
             } } }
             try {
-                val recognizer = OpenAiScaleWeightRecognizer(OpenAiClient(client, "test"), OpenAiSettings(), time,
+                val recognizer = OpenAiScaleWeightRecognizer(OpenAiClient(client, "test"), OpenAiSettings(photo = OpenAiTask("gpt-6-luna", "low")), time,
                     jitterMillis = { 0 }) { "image" }
                 val answer = async { recognizer.recognize("a") }
                 runCurrent()
@@ -45,7 +45,7 @@ class OpenAiScaleWeightRecognizerTest {
             }
         } }
         try {
-            val recognizer = OpenAiScaleWeightRecognizer(OpenAiClient(client, "test"), OpenAiSettings(), time,
+            val recognizer = OpenAiScaleWeightRecognizer(OpenAiClient(client, "test"), OpenAiSettings(photo = OpenAiTask("gpt-6-luna", "low")), time,
                 jitterMillis = { 0 }) { path -> if (path == "missing") error("missing") else "image" }
             assertFalse(assertIs<ScaleRecognitionResult.Error>(recognizer.recognize("missing")).fatal)
             assertEquals(0, calls)
@@ -69,7 +69,7 @@ class OpenAiScaleWeightRecognizerTest {
             var calls = 0
             val client = HttpClient(MockEngine) { engine { dispatcher = StandardTestDispatcher(testScheduler); addHandler { calls++; respond(body, status) } } }
             try {
-                val result = OpenAiScaleWeightRecognizer(OpenAiClient(client, "test"), OpenAiSettings()) { "image" }.recognize("a")
+                val result = OpenAiScaleWeightRecognizer(OpenAiClient(client, "test"), OpenAiSettings(photo = OpenAiTask("gpt-6-luna", "low"))) { "image" }.recognize("a")
                 assertTrue(assertIs<ScaleRecognitionResult.Error>(result).fatal)
                 assertEquals(1, calls)
             } finally { client.close() }
@@ -84,7 +84,7 @@ class OpenAiScaleWeightRecognizerTest {
                 headersOf(HttpHeaders.RetryAfter, "30"))
         } } }
         try {
-            val recognizer = OpenAiScaleWeightRecognizer(OpenAiClient(client, "test"), OpenAiSettings(), TestTimeSource(),
+            val recognizer = OpenAiScaleWeightRecognizer(OpenAiClient(client, "test"), OpenAiSettings(photo = OpenAiTask("gpt-6-luna", "low")), TestTimeSource(),
                 jitterMillis = { 0 }) { "image" }
             val first = launch { recognizer.recognize("a") }
             runCurrent()
@@ -105,7 +105,7 @@ class OpenAiScaleWeightRecognizerTest {
                 respond("{}", HttpStatusCode.ServiceUnavailable, headersOf(HttpHeaders.RetryAfter, header))
             } } }
             try {
-                val result = OpenAiScaleWeightRecognizer(OpenAiClient(client, "test"), OpenAiSettings(),
+                val result = OpenAiScaleWeightRecognizer(OpenAiClient(client, "test"), OpenAiSettings(photo = OpenAiTask("gpt-6-luna", "low")),
                     jitterMillis = { 0 }) { "image" }.recognize("a")
                 assertTrue(assertIs<ScaleRecognitionResult.Error>(result).fatal)
                 assertEquals(if (header == "0") 3 else 1, calls)
@@ -113,7 +113,7 @@ class OpenAiScaleWeightRecognizerTest {
         }
         val client = HttpClient(MockEngine) { engine { dispatcher = StandardTestDispatcher(testScheduler); addHandler { awaitCancellation() } } }
         try {
-            val result = OpenAiScaleWeightRecognizer(OpenAiClient(client, "test"), OpenAiSettings()) { "image" }.recognize("a")
+            val result = OpenAiScaleWeightRecognizer(OpenAiClient(client, "test"), OpenAiSettings(photo = OpenAiTask("gpt-6-luna", "low"))) { "image" }.recognize("a")
             assertTrue(assertIs<ScaleRecognitionResult.Error>(result).fatal)
             assertTrue(result.message.contains("Zeitlimit"))
         } finally { client.close() }

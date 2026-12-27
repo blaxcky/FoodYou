@@ -10,18 +10,18 @@ import kotlinx.serialization.json.*
 
 data class OpenAiTask(val model: String, val effort: String? = null)
 data class OpenAiSettings(
-    val photo: OpenAiTask = OpenAiTask("gpt-6-luna", "low"),
-    val nutrition: OpenAiTask = OpenAiTask("gpt-6.1-sol", "medium"),
+    val photo: OpenAiTask = OpenAiTask(autoModel("luna"), "low"),
+    val nutrition: OpenAiTask = OpenAiTask(autoModel("sol"), "medium"),
     val hasApiKey: Boolean = false,
     val photoParallelism: Int = 4,
 )
 data class AiSource(val title: String, val url: String)
 data class NutritionEstimate(val csv: String, val sources: List<AiSource>)
 
-val openAiModels = listOf("gpt-6-luna", "gpt-6.1-terra", "gpt-6.1-sol", "gpt-6-astra")
-fun supportedEfforts(model: String): List<String>? = when (model) {
-    "gpt-6-luna", "gpt-6.1-terra" -> listOf("none", "low", "medium", "high", "xhigh", "max")
-    "gpt-6.1-sol", "gpt-6-astra" -> listOf("low", "medium", "high", "xhigh", "max")
+internal val openAiModelLines = listOf("luna", "terra", "sol", "astra")
+fun supportedEfforts(model: String): List<String>? = when (autoModelLine(model) ?: openAiModelLine(model)) {
+    "luna", "terra" -> listOf("none", "low", "medium", "high", "xhigh", "max")
+    "sol", "astra" -> listOf("low", "medium", "high", "xhigh", "max")
     else -> null
 }
 fun OpenAiTask.withModel(model: String): OpenAiTask = copy(model = model,

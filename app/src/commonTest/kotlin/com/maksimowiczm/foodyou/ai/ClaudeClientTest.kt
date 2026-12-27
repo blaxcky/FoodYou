@@ -12,6 +12,7 @@ import kotlinx.serialization.json.*
 import kotlin.test.*
 
 class ClaudeClientTest {
+    private val fixed = ClaudeTask("claude-sonnet-5-5")
     private fun turn(text: String = "{\"value\":42}", reason: String = "end_turn") = buildJsonObject {
         put("stop_reason", reason)
         putJsonArray("content") { addJsonObject { put("type", "text"); put("text", text) } }
@@ -31,7 +32,7 @@ class ClaudeClientTest {
             respond(turn())
         } } }
         try {
-            val result = ClaudeClient(http, "secret").request(ClaudeTask(effort = "low"), SCALE_PROMPT, "abc")
+            val result = ClaudeClient(http, "secret").request(fixed.copy(effort = "low"), SCALE_PROMPT, "abc")
             assertEquals(ScaleRecognitionResult.Recognized(42.0), parseScaleReading(result.csv))
         } finally { http.close() }
     }
@@ -49,7 +50,7 @@ class ClaudeClientTest {
             }
         } } }
         try {
-            val result = ClaudeClient(http, "secret").request(ClaudeTask(), "foods", web = true)
+            val result = ClaudeClient(http, "secret").request(fixed, "foods", web = true)
             assertEquals(2, calls)
             assertTrue(result.csv.startsWith("name,"))
             assertEquals(listOf(AiSource("Nutrition", "https://example.org")), result.sources)
@@ -70,7 +71,7 @@ class ClaudeClientTest {
     @Test fun rejectsMissingSearchAndTruncatedOrRefusedResponses() = runTest(UnconfinedTestDispatcher()) {
         for ((reason, web) in listOf("end_turn" to true, "max_tokens" to false, "refusal" to false)) {
             val http = HttpClient(MockEngine) { engine { dispatcher = UnconfinedTestDispatcher(testScheduler); addHandler { respond(turn(reason = reason)) } } }
-            try { assertFailsWith<IllegalStateException> { ClaudeClient(http, "secret").request(ClaudeTask(), "test", web = web) } }
+            try { assertFailsWith<IllegalStateException> { ClaudeClient(http, "secret").request(fixed, "test", web = web) } }
             finally { http.close() }
         }
     }
@@ -78,10 +79,10 @@ class ClaudeClientTest {
     @Test fun continuationAndTimeLimitsAreBounded() = runTest(UnconfinedTestDispatcher()) {
         var calls = 0
         val http = HttpClient(MockEngine) { engine { dispatcher = UnconfinedTestDispatcher(testScheduler); addHandler { calls++; respond(turn(reason = "pause_turn")) } } }
-        try { assertFailsWith<IllegalStateException> { ClaudeClient(http, "secret").request(ClaudeTask(), "test", web = true) }; assertEquals(4, calls) }
+        try { assertFailsWith<IllegalStateException> { ClaudeClient(http, "secret").request(fixed, "test", web = true) }; assertEquals(4, calls) }
         finally { http.close() }
         val slow = HttpClient(MockEngine) { engine { dispatcher = UnconfinedTestDispatcher(testScheduler); addHandler { delay(310_000); respond(turn()) } } }
-        try { assertFailsWith<IllegalStateException> { ClaudeClient(slow, "secret").request(ClaudeTask(), "test") } }
+        try { assertFailsWith<IllegalStateException> { ClaudeClient(slow, "secret").request(fixed, "test") } }
         finally { slow.close() }
     }
 
@@ -91,7 +92,7 @@ class ClaudeClientTest {
             if (calls++ == 0) respond("private error body", HttpStatusCode.TooManyRequests, headersOf("Retry-After", "0")) else respond(turn())
         } } }
         try {
-            val reader = ClaudeScaleWeightRecognizer(ClaudeClient(http, "secret"), ClaudeSettings(), jitterMillis = { 0 }) { "abc" }
+            val reader = ClaudeScaleWeightRecognizer(ClaudeClient(http, "secret"), ClaudeSettings(photo = fixed), jitterMillis = { 0 }) { "abc" }
             assertEquals(4, reader.maxConcurrentPhotos)
             assertEquals(ScaleRecognitionResult.Recognized(42.0), reader.recognize("photo.jpg"))
             assertEquals(2, calls)
@@ -102,7 +103,7 @@ class ClaudeClientTest {
         var calls = 0
         val http = HttpClient(MockEngine) { engine { dispatcher = UnconfinedTestDispatcher(testScheduler); addHandler { calls++; respond("sensitive provider response", HttpStatusCode.Unauthorized) } } }
         try {
-            val reader = ClaudeScaleWeightRecognizer(ClaudeClient(http, "secret"), ClaudeSettings()) { "abc" }
+            val reader = ClaudeScaleWeightRecognizer(ClaudeClient(http, "secret"), ClaudeSettings(photo = fixed)) { "abc" }
             val result = assertIs<ScaleRecognitionResult.Error>(reader.recognize("photo.jpg"))
             assertTrue(result.fatal)
             assertFalse(result.message.contains("sensitive"))

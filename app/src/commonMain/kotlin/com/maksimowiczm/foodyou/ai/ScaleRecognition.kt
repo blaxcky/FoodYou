@@ -61,7 +61,7 @@ enum class GemmaModel(
     val artifactName: String get() = "${fileName.removeSuffix(".litertlm")}@$revision"
 }
 
-enum class NutritionProvider(val label: String) { OpenAI("OpenAI"), Claude("Claude") }
+enum class NutritionProvider(val label: String) { OpenAI("OpenAI"), Claude("Claude"), Gemini("Gemini") }
 
 /** The chat app that receives the quick capture prompt when no API is used. */
 enum class PromptShareTarget(val label: String, val packageName: String) {
@@ -71,7 +71,9 @@ enum class PromptShareTarget(val label: String, val packageName: String) {
 
 data class AiSettings(
     val provider: AiProvider = AiProvider.Local,
-    val model: String = "gemini-3.8-flash",
+    /** Gemini model for scale photos; [geminiNutritionModel] is its counterpart for the web search. */
+    val model: String = autoModel("flash"),
+    val geminiNutritionModel: String = autoModel("flash"),
     val hasApiKey: Boolean = false,
     /** Runs Gemma's vision encoder on the CPU instead of the GPU; slower, for device comparisons. */
     val visionOnCpu: Boolean = false,
@@ -82,11 +84,14 @@ data class AiSettings(
     val promptShareTarget: PromptShareTarget = PromptShareTarget.ChatGpt,
 )
 
-/** The model that reads scale photos for the selected provider, e.g. "gpt-6-luna · Reasoning low". */
-fun AiSettings.photoModelLabel(): String = provider.localModel?.displayName ?: when (provider) {
-    AiProvider.OpenAI -> listOfNotNull(openAi.photo.model, openAi.photo.effort?.let { "Reasoning $it" }).joinToString(" · ")
-    AiProvider.Claude -> listOfNotNull(claude.photo.model, claude.photo.effort?.let { "Reasoning $it" }).joinToString(" · ")
-    else -> model
+/**
+ * The model that reads scale photos for the selected provider, e.g. "gpt-6-luna · Reasoning low". An automatic choice
+ * shows the model found in [models], the provider's list.
+ */
+fun AiSettings.photoModelLabel(models: Map<AiProvider, List<CloudModel>> = emptyMap()): String = provider.localModel?.displayName ?: when (provider) {
+    AiProvider.OpenAI -> listOfNotNull(cloudModelLabel(openAi.photo.model, models[provider]), openAi.photo.effort?.let { "Reasoning $it" }).joinToString(" · ")
+    AiProvider.Claude -> listOfNotNull(cloudModelLabel(claude.photo.model, models[provider]), claude.photo.effort?.let { "Reasoning $it" }).joinToString(" · ")
+    else -> cloudModelLabel(model, models[provider])
 }
 
 enum class ScaleErrorKind { Runtime, ResponseFormat, NonWholeGrams, Truncated, ProcessDied, Timeout }
@@ -271,6 +276,9 @@ interface AiController {
     val settings: StateFlow<AiSettings>
     val downloads: StateFlow<Map<AiProvider, ModelDownloadState>>
     val analysis: StateFlow<AnalysisProgress>
+    /** Models each cloud provider offers for the saved key, newest first; empty until they were loaded. */
+    val cloudModels: StateFlow<Map<AiProvider, List<CloudModel>>>
+    suspend fun refreshCloudModels()
     suspend fun saveSettings(
         provider: AiProvider,
         model: String,
@@ -282,6 +290,8 @@ interface AiController {
     suspend fun saveClaude(settings: ClaudeSettings, newKey: String?, deleteKey: Boolean = false)
     suspend fun testClaude(nutrition: Boolean): String
     suspend fun testOpenAi(nutrition: Boolean): String
+    suspend fun saveGeminiNutritionModel(model: String)
+    suspend fun testGeminiNutrition(): String
     suspend fun saveBackgroundPhotoAnalysis(enabled: Boolean)
     suspend fun reconcileBackgroundAnalysis()
     suspend fun saveNutritionProvider(provider: NutritionProvider)

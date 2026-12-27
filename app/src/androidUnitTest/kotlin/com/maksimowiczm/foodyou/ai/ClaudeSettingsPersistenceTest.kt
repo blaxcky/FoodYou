@@ -49,7 +49,7 @@ class ClaudeSettingsPersistenceTest {
                 prefs.appendText("\nclaude.photo.parallelism=$value\n")
                 assertEquals(4, AndroidAiController(context, db, crypto).settings.value.claude.photoParallelism)
             }
-            assertEquals(ClaudeTask("claude-sonnet-5-5", "low"), restored.settings.value.claude.photo)
+            assertEquals(ClaudeTask("auto:sonnet", "low"), restored.settings.value.claude.photo)
             assertEquals(NutritionProvider.OpenAI, restored.settings.value.nutritionProvider)
             restored.saveOpenAi(restored.settings.value.openAi, null, true)
             assertEquals(NutritionProvider.Claude, restored.settings.value.nutritionProvider)
@@ -69,6 +69,37 @@ class ClaudeSettingsPersistenceTest {
             assertTrue(restored.settings.value.openAi.hasApiKey)
             assertEquals("openai-secret", crypto.decrypt(File(dir, "openai.key").readBytes()).decodeToString())
             assertEquals("google-secret", crypto.decrypt(File(dir, "gemini.key").readBytes()).decodeToString())
+        } finally { db.close(); dir.deleteRecursively() }
+    }
+
+    @Test fun formerFixedModelsFollowTheirLineOnceAndLaterChoicesStay() = runTest {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        val dir = File(context.noBackupFilesDir, "ai").apply { mkdirs() }
+        File(dir, "settings.properties").writeText(
+            "provider=Claude\nmodel=gemini-3.8-flash\nclaude.photo.model=claude-opus-5-5\nclaude.photo.effort=high\n" +
+                "claude.nutrition.model=my-model\nopenai.nutrition.model=gpt-6.1-sol\n")
+        val crypto = object : MasterCrypto {
+            override val isSupported = flowOf(true)
+            override suspend fun encrypt(data: ByteArray) = data
+            override suspend fun decrypt(encryptedData: ByteArray) = encryptedData
+        }
+        File(dir, "gemini.key").writeText("google-secret")
+        val db = Room.inMemoryDatabaseBuilder(context, FoodYouDatabase::class.java).allowMainThreadQueries().build()
+        try {
+            val controller = AndroidAiController(context, db, crypto)
+            val migrated = controller.settings.value
+            assertEquals("auto:flash", migrated.model)
+            assertEquals(ClaudeTask("auto:opus", "high"), migrated.claude.photo)
+            assertEquals("my-model", migrated.claude.nutrition.model)
+            assertEquals("auto:sol", migrated.openAi.nutrition.model)
+            assertEquals(NutritionProvider.Gemini, migrated.nutritionProvider)
+            controller.saveClaude(migrated.claude.copy(photo = ClaudeTask("claude-opus-5-5", "high")), null)
+            controller.saveGeminiNutritionModel("gemini-helium")
+            val restored = AndroidAiController(context, db, crypto).settings.value
+            assertEquals("claude-opus-5-5", restored.claude.photo.model)
+            assertEquals("gemini-helium", restored.geminiNutritionModel)
+            assertEquals("auto:flash", restored.model)
+            assertFailsWith<IllegalArgumentException> { controller.saveGeminiNutritionModel("../models") }
         } finally { db.close(); dir.deleteRecursively() }
     }
 }

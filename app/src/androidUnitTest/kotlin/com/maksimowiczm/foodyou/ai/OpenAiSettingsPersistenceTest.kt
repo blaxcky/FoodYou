@@ -48,7 +48,7 @@ class OpenAiSettingsPersistenceTest {
                 prefs.appendText("\nopenai.photo.parallelism=$value\n")
                 assertEquals(4, AndroidAiController(context, db, crypto).settings.value.openAi.photoParallelism)
             }
-            assertEquals(OpenAiTask("gpt-6-luna", "low"), restored.settings.value.openAi.photo)
+            assertEquals(OpenAiTask("auto:luna", "low"), restored.settings.value.openAi.photo)
             restored.saveOpenAi(restored.settings.value.openAi, null, true)
             assertFalse(File(dir, "openai.key").exists())
             assertEquals("google-secret", crypto.decrypt(File(dir, "gemini.key").readBytes()).decodeToString())

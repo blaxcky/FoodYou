@@ -12,6 +12,10 @@ import kotlinx.coroutines.flow.*
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 
+private const val AUTO_MODELS_MARKER = "models.auto"
+private const val SEARCH_TEST_PROMPT = "Search the web for nutrition values of an apple, then reply OK."
+private fun isGeminiModel(model: String) = Regex("(auto:)?[A-Za-z0-9._-]+").matches(model)
+
 /** Private no-backup state keeps keys and large downloaded models out of full app backups too. */
 internal class AndroidAiController(
     private val context: Context,
@@ -72,29 +76,58 @@ internal class AndroidAiController(
         install(HttpTimeout) { requestTimeoutMillis = 60_000; connectTimeoutMillis = 15_000; socketTimeoutMillis = 60_000 }
         // Dedicated client deliberately has no request/body logging or shared authentication.
     }
+    private val catalog = CloudModelCatalog(client)
+    override val cloudModels: StateFlow<Map<AiProvider, List<CloudModel>>> = catalog.models
+
+    /**
+     * Earlier versions could only store the fixed models they shipped with, so those choices follow their line once.
+     * The marker keeps a version the user picks afterwards.
+     */
+    private fun loadPreferences(): java.util.Properties {
+        val props = java.util.Properties()
+        if (preferences.isFile) preferences.inputStream().use(props::load)
+        if (props.getProperty(AUTO_MODELS_MARKER) == null) {
+            for (name in listOf("model", "claude.photo.model", "claude.nutrition.model", "openai.photo.model", "openai.nutrition.model")) {
+                formerFixedModels[props.getProperty(name)]?.let { props.setProperty(name, it) }
+            }
+            props.setProperty(AUTO_MODELS_MARKER, "true")
+        }
+        return props
+    }
+
+    private fun storePreferences(props: java.util.Properties) {
+        atomicWrite(preferences, java.io.ByteArrayOutputStream().use { props.store(it, null); it.toByteArray() })
+        mutableSettings.value = readSettings()
+    }
 
     private fun readSettings(): AiSettings {
-        val props = java.util.Properties()
-        try { if (preferences.isFile) preferences.inputStream().use(props::load) } catch (_: java.io.IOException) { props.clear() }
+        val props = try { loadPreferences() } catch (_: java.io.IOException) { java.util.Properties() }
+        val defaults = AiSettings()
         return AiSettings(
             provider = runCatching { AiProvider.valueOf(props.getProperty("provider", "Local")) }.getOrDefault(AiProvider.Local),
-            model = props.getProperty("model", "gemini-3.8-flash"),
+            model = props.getProperty("model", defaults.model),
+            geminiNutritionModel = props.getProperty("gemini.nutrition.model", defaults.geminiNutritionModel),
             hasApiKey = keyFile.isFile,
             visionOnCpu = props.getProperty("vision_backend") == "cpu",
             backgroundPhotoAnalysisEnabled = props.getProperty("background_photo_analysis") == "true",
             nutritionProvider = runCatching { NutritionProvider.valueOf(props.getProperty("nutrition.provider", "")) }
-                .getOrElse { if (claudeKeyFile.isFile && !openAiKeyFile.isFile) NutritionProvider.Claude else NutritionProvider.OpenAI },
+                .getOrElse { when {
+                    openAiKeyFile.isFile -> NutritionProvider.OpenAI
+                    claudeKeyFile.isFile -> NutritionProvider.Claude
+                    keyFile.isFile -> NutritionProvider.Gemini
+                    else -> NutritionProvider.OpenAI
+                } },
             promptShareTarget = runCatching { PromptShareTarget.valueOf(props.getProperty("prompt_share.target", "")) }
                 .getOrDefault(PromptShareTarget.ChatGpt),
             claude = ClaudeSettings(
-                ClaudeTask(props.getProperty("claude.photo.model", "claude-sonnet-5-5"), props.getProperty("claude.photo.effort", "low").takeIf { it.isNotEmpty() }),
-                ClaudeTask(props.getProperty("claude.nutrition.model", "claude-sonnet-5-5"), props.getProperty("claude.nutrition.effort", "medium").takeIf { it.isNotEmpty() }),
+                ClaudeTask(props.getProperty("claude.photo.model", defaults.claude.photo.model), props.getProperty("claude.photo.effort", "low").takeIf { it.isNotEmpty() }),
+                ClaudeTask(props.getProperty("claude.nutrition.model", defaults.claude.nutrition.model), props.getProperty("claude.nutrition.effort", "medium").takeIf { it.isNotEmpty() }),
                 claudeKeyFile.isFile,
                 props.getProperty("claude.photo.parallelism")?.toIntOrNull()?.takeIf { it in 1..5 } ?: 4,
             ),
             openAi = OpenAiSettings(
-                OpenAiTask(props.getProperty("openai.photo.model", "gpt-6-luna"), props.getProperty("openai.photo.effort", "low").takeIf { it.isNotEmpty() }),
-                OpenAiTask(props.getProperty("openai.nutrition.model", "gpt-6.1-sol"), props.getProperty("openai.nutrition.effort", "medium").takeIf { it.isNotEmpty() }),
+                OpenAiTask(props.getProperty("openai.photo.model", defaults.openAi.photo.model), props.getProperty("openai.photo.effort", "low").takeIf { it.isNotEmpty() }),
+                OpenAiTask(props.getProperty("openai.nutrition.model", defaults.openAi.nutrition.model), props.getProperty("openai.nutrition.effort", "medium").takeIf { it.isNotEmpty() }),
                 openAiKeyFile.isFile,
                 props.getProperty("openai.photo.parallelism")?.toIntOrNull()?.takeIf { it in 1..5 } ?: 4,
             ),
@@ -109,7 +142,7 @@ internal class AndroidAiController(
         deleteKey: Boolean,
     ) {
         val previousProvider = settings.value.provider
-        require(Regex("[A-Za-z0-9._-]+").matches(model.trim())) { "Bitte einen gültigen Modellnamen eingeben." }
+        require(isGeminiModel(model.trim())) { "Bitte einen gültigen Modellnamen eingeben." }
         withContext(Dispatchers.IO) {
             configMutex.withLock {
                 if (deleteKey) check(!keyFile.exists() || keyFile.delete())
@@ -117,15 +150,12 @@ internal class AndroidAiController(
                     require(newKey.isNotBlank())
                     atomicWrite(keyFile, crypto.encrypt(newKey.trim().encodeToByteArray()))
                 }
-                val props = java.util.Properties().apply {
-                    if (preferences.isFile) preferences.inputStream().use(::load)
+                val props = loadPreferences().apply {
                     setProperty("provider", provider.name)
                     setProperty("model", model.trim())
                     setProperty("vision_backend", if (visionOnCpu) "cpu" else "gpu")
                 }
-                val bytes = java.io.ByteArrayOutputStream().use { props.store(it, null); it.toByteArray() }
-                atomicWrite(preferences, bytes)
-                mutableSettings.value = readSettings()
+                storePreferences(props)
             }
         }
         if (previousProvider != provider && observingCloud) cloudQueue.cancel()
@@ -144,29 +174,83 @@ internal class AndroidAiController(
                 require(newKey.isNotBlank())
                 atomicWrite(openAiKeyFile, crypto.encrypt(newKey.trim().encodeToByteArray()))
             }
-            val props = java.util.Properties()
-            if (preferences.isFile) preferences.inputStream().use(props::load)
+            val props = loadPreferences()
             props.setProperty("openai.photo.parallelism", settings.photoParallelism.toString())
             for ((name, task) in listOf("photo" to settings.photo, "nutrition" to settings.nutrition)) {
                 props.setProperty("openai.$name.model", task.model)
                 props.setProperty("openai.$name.effort", task.effort.orEmpty())
             }
-            atomicWrite(preferences, java.io.ByteArrayOutputStream().use { props.store(it, null); it.toByteArray() })
-            mutableSettings.value = readSettings()
+            storePreferences(props)
         } }
     }
 
-    private suspend fun openAiConfiguration(): Pair<OpenAiSettings, OpenAiClient> = withContext(Dispatchers.IO) {
-        configMutex.withLock {
-            val key = if (openAiKeyFile.isFile) crypto.decrypt(openAiKeyFile.readBytes()).decodeToString() else ""
-            settings.value.openAi to OpenAiClient(client, key)
+    private suspend fun readKey(file: File): String = withContext(Dispatchers.IO) {
+        configMutex.withLock { if (file.isFile) crypto.decrypt(file.readBytes()).decodeToString() else "" }
+    }
+
+    override suspend fun refreshCloudModels() = coroutineScope {
+        for ((provider, file) in listOf(
+            AiProvider.Gemini to keyFile, AiProvider.OpenAI to openAiKeyFile, AiProvider.Claude to claudeKeyFile,
+        )) launch {
+            val key = try { readKey(file) } catch (e: CancellationException) { throw e } catch (_: Exception) { "" }
+            catalog.load(provider, key)
         }
     }
 
+    /** Replaces an automatic choice with the newest model and drops an effort that this model does not support. */
+    private suspend fun OpenAiTask.resolve(key: String, web: Boolean): OpenAiTask {
+        if (autoModelLine(model) == null) return this
+        val found = catalog.resolve(AiProvider.OpenAI, key, model, web)
+        return OpenAiTask(found.id, effort?.takeIf { found.efforts?.contains(it) != false })
+    }
+
+    private suspend fun ClaudeTask.resolve(key: String, web: Boolean): ClaudeTask {
+        if (autoModelLine(model) == null) return this
+        val found = catalog.resolve(AiProvider.Claude, key, model, web)
+        return ClaudeTask(found.id, effort?.takeIf { found.efforts?.contains(it) != false })
+    }
+
+    private suspend fun AiSettings.resolvePhotoModel(key: String): AiSettings = when (provider) {
+        AiProvider.OpenAI -> copy(openAi = openAi.copy(photo = openAi.photo.resolve(key, web = false)))
+        AiProvider.Claude -> copy(claude = claude.copy(photo = claude.photo.resolve(key, web = false)))
+        AiProvider.Gemini -> copy(model = catalog.resolve(provider, key, model, web = false).id)
+        AiProvider.Local, AiProvider.LocalE2B -> this
+    }
+
+    private suspend fun requestOpenAi(prompt: String, nutrition: Boolean): Pair<String, NutritionEstimate> {
+        val key = readKey(openAiKeyFile)
+        val task = settings.value.openAi.let { if (nutrition) it.nutrition else it.photo }.resolve(key, nutrition)
+        return task.model to OpenAiClient(client, key).request(task, prompt, web = nutrition)
+    }
+
+    private suspend fun requestClaude(prompt: String, nutrition: Boolean): Pair<String, NutritionEstimate> {
+        val key = readKey(claudeKeyFile)
+        val task = settings.value.claude.let { if (nutrition) it.nutrition else it.photo }.resolve(key, nutrition)
+        return task.model to ClaudeClient(client, key).request(task, prompt, web = nutrition)
+    }
+
+    private suspend fun searchWithGemini(prompt: String): Pair<String, NutritionEstimate> {
+        val key = readKey(keyFile)
+        val model = catalog.resolve(AiProvider.Gemini, key, settings.value.geminiNutritionModel, web = true).id
+        return model to GeminiClient(client, key).searchNutrition(model, prompt)
+    }
+
+    override suspend fun saveGeminiNutritionModel(model: String) {
+        require(isGeminiModel(model.trim())) { "Bitte einen gültigen Modellnamen eingeben." }
+        withContext(Dispatchers.IO) { configMutex.withLock {
+            val props = loadPreferences()
+            props.setProperty("gemini.nutrition.model", model.trim())
+            storePreferences(props)
+        } }
+    }
+
+    override suspend fun testGeminiNutrition(): String = try {
+        "Gemini: OK (${searchWithGemini(SEARCH_TEST_PROMPT).first})"
+    } catch (e: CancellationException) { throw e
+    } catch (e: Exception) { e.message ?: "Gemini: Fehler / error" }
+
     override suspend fun testOpenAi(nutrition: Boolean): String = try {
-        val (config, api) = openAiConfiguration()
-        api.request(if (nutrition) config.nutrition else config.photo, "Reply OK.", web = nutrition)
-        "OpenAI: OK"
+        "OpenAI: OK (${requestOpenAi("Reply OK.", nutrition).first})"
     } catch (e: CancellationException) { throw e
     } catch (e: Exception) { e.message ?: "OpenAI: Fehler / error" }
 
@@ -183,61 +267,41 @@ internal class AndroidAiController(
                 require(newKey.isNotBlank())
                 atomicWrite(claudeKeyFile, crypto.encrypt(newKey.trim().encodeToByteArray()))
             }
-            val props = java.util.Properties()
-            if (preferences.isFile) preferences.inputStream().use(props::load)
+            val props = loadPreferences()
             props.setProperty("claude.photo.parallelism", settings.photoParallelism.toString())
             for ((name, task) in listOf("photo" to settings.photo, "nutrition" to settings.nutrition)) {
                 props.setProperty("claude.$name.model", task.model)
                 props.setProperty("claude.$name.effort", task.effort.orEmpty())
             }
-            atomicWrite(preferences, java.io.ByteArrayOutputStream().use { props.store(it, null); it.toByteArray() })
-            mutableSettings.value = readSettings()
+            storePreferences(props)
         } }
     }
 
-    private suspend fun claudeConfiguration(): Pair<ClaudeSettings, ClaudeClient> = withContext(Dispatchers.IO) {
-        configMutex.withLock {
-            val key = if (claudeKeyFile.isFile) crypto.decrypt(claudeKeyFile.readBytes()).decodeToString() else ""
-            settings.value.claude to ClaudeClient(client, key)
-        }
-    }
-
     override suspend fun testClaude(nutrition: Boolean): String = try {
-        val (config, api) = claudeConfiguration()
-        api.request(if (nutrition) config.nutrition else config.photo, if (nutrition) "Search the web for nutrition values of an apple, then reply OK." else "Reply OK.", web = nutrition)
-        "Claude: OK"
+        "Claude: OK (${requestClaude(if (nutrition) SEARCH_TEST_PROMPT else "Reply OK.", nutrition).first})"
     } catch (e: CancellationException) { throw e
     } catch (e: Exception) { e.message ?: "Claude: Fehler / error" }
 
     override suspend fun saveNutritionProvider(provider: NutritionProvider) {
         withContext(Dispatchers.IO) { configMutex.withLock {
-            val props = java.util.Properties()
-            if (preferences.isFile) preferences.inputStream().use(props::load)
+            val props = loadPreferences()
             props.setProperty("nutrition.provider", provider.name)
-            atomicWrite(preferences, java.io.ByteArrayOutputStream().use { props.store(it, null); it.toByteArray() })
-            mutableSettings.value = readSettings()
+            storePreferences(props)
         } }
     }
 
     override suspend fun savePromptShareTarget(target: PromptShareTarget) {
         withContext(Dispatchers.IO) { configMutex.withLock {
-            val props = java.util.Properties()
-            if (preferences.isFile) preferences.inputStream().use(props::load)
+            val props = loadPreferences()
             props.setProperty("prompt_share.target", target.name)
-            atomicWrite(preferences, java.io.ByteArrayOutputStream().use { props.store(it, null); it.toByteArray() })
-            mutableSettings.value = readSettings()
+            storePreferences(props)
         } }
     }
 
     override suspend fun estimateNutrition(prompt: String, provider: NutritionProvider): NutritionEstimate = when (provider) {
-        NutritionProvider.OpenAI -> {
-            val (config, api) = openAiConfiguration()
-            api.request(config.nutrition, prompt, web = true)
-        }
-        NutritionProvider.Claude -> {
-            val (config, api) = claudeConfiguration()
-            api.request(config.nutrition, prompt, web = true)
-        }
+        NutritionProvider.OpenAI -> requestOpenAi(prompt, nutrition = true).second
+        NutritionProvider.Claude -> requestClaude(prompt, nutrition = true).second
+        NutritionProvider.Gemini -> searchWithGemini(prompt).second
     }
 
     private fun atomicWrite(file: File, bytes: ByteArray) {
@@ -265,18 +329,16 @@ internal class AndroidAiController(
             val (settings, key) = configuration()
             if (settings.provider == AiProvider.Claude) testClaude(false)
             else if (settings.provider == AiProvider.OpenAI) testOpenAi(false)
-            else GeminiScaleWeightRecognizer(client, key, settings.model, photoDirectory).testConnection()
+            else GeminiScaleWeightRecognizer(client, key, settings.resolvePhotoModel(key).model, photoDirectory).testConnection()
         } catch (e: CancellationException) { throw e
         } catch (_: Exception) { "API-Key konnte nicht gelesen werden. Bitte erneut speichern." }
     }
 
     override suspend fun saveBackgroundPhotoAnalysis(enabled: Boolean) {
         withContext(Dispatchers.IO) { configMutex.withLock {
-            val props = java.util.Properties()
-            if (preferences.isFile) preferences.inputStream().use(props::load)
+            val props = loadPreferences()
             props.setProperty("background_photo_analysis", enabled.toString())
-            atomicWrite(preferences, java.io.ByteArrayOutputStream().use { props.store(it, null); it.toByteArray() })
-            mutableSettings.value = readSettings()
+            storePreferences(props)
         } }
         reconcileBackgroundAnalysis()
     }
@@ -334,8 +396,9 @@ internal class AndroidAiController(
         withContext(Dispatchers.IO) {
             coordinator.run(photos,
                 open = {
-                    val (config, key) = configuration()
-                    check(expectedProvider == null || config.provider == expectedProvider)
+                    val (saved, key) = configuration()
+                    check(expectedProvider == null || saved.provider == expectedProvider)
+                    val config = saved.resolvePhotoModel(key)
                     selected = config
                     recognizerFactory?.invoke(config, key) ?: when (config.provider) {
                         AiProvider.Local, AiProvider.LocalE2B -> LocalScaleWeightRecognizer.open(

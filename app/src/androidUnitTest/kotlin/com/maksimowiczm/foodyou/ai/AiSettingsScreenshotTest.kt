@@ -126,7 +126,8 @@ class AiSettingsScreenshotTest {
             AiAnalysisControls(AiProvider.OpenAI,
                 AnalysisProgress(completed = 1, total = 1, elapsedMillis = 2_400),
                 true, PhotoAnalysisSummary(total = 1, withoutSuggestion = 1), {}, {},
-                modelLabel = AiSettings(AiProvider.OpenAI).photoModelLabel())
+                modelLabel = AiSettings(AiProvider.OpenAI).photoModelLabel(
+                    mapOf(AiProvider.OpenAI to listOf(CloudModel("gpt-6-luna", "luna")))))
         }
         compose.onNodeWithText("OpenAI").performClick()
         compose.waitForIdle()
@@ -204,6 +205,27 @@ class AiSettingsScreenshotTest {
         show { AiSettingsContent(AiSettings(AiProvider.Claude, nutritionProvider = NutritionProvider.Claude), emptyMap(), false) }
         compose.onNodeWithText("Gleichzeitige Fotoanalysen").performScrollTo().assertIsDisplayed()
         compose.onRoot().captureRoboImage("AiSettingsScreenshotTest.claude-narrow.png")
+    }
+
+    /** An automatic choice names the model it stands for once the provider's list is loaded. */
+    @Test
+    @Config(qualifiers = "de-rDE-w390dp-h1900dp-mdpi")
+    fun geminiNutritionWithLoadedModels() {
+        show {
+            AiSettingsContent(
+                AiSettings(AiProvider.Claude, hasApiKey = true, claude = ClaudeSettings(ClaudeTask("auto:opus", "low"), hasApiKey = true),
+                    nutritionProvider = NutritionProvider.Gemini), emptyMap(), false,
+                cloudModels = mapOf(
+                    AiProvider.Claude to listOf(CloudModel("claude-opus-5-6", "opus"), CloudModel("claude-opus-5-5", "opus")),
+                    AiProvider.Gemini to listOf(CloudModel("gemini-flash-latest", "flash")),
+                ),
+            )
+        }
+        compose.onNodeWithText("Für anspruchsvolle Aufgaben · aktuell claude-opus-5-6").assertExists()
+        compose.onNodeWithText("Schnell und günstig · aktuell gemini-flash-latest").assertExists()
+        compose.onRoot().captureRoboImage("AiSettingsScreenshotTest.gemini-nutrition.png")
+        compose.onNodeWithText("Opus (neuestes)", useUnmergedTree = true).performClick()
+        compose.onNodeWithText("claude-opus-5-5").assertExists()
     }
 
     @Test fun openAiParallelProgress() {

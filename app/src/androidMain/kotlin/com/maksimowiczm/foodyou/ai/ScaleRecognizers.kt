@@ -47,7 +47,8 @@ internal class GeminiScaleWeightRecognizer(
             }
             putJsonObject("generationConfig") {
                 put("responseMimeType", "application/json")
-                put("maxOutputTokens", 256)
+                // Thinking models may spend part of this limit before they answer.
+                put("maxOutputTokens", 8192)
                 put("temperature", 0)
             }
         }
@@ -68,13 +69,7 @@ internal class GeminiScaleWeightRecognizer(
     override suspend fun close() = Unit
 }
 
-internal fun geminiHttpError(code: Int) = ScaleRecognitionResult.Error(when (code) {
-    400 -> "Google hat die Anfrage abgelehnt. API-Key und Modell prüfen."
-    401, 403 -> "API-Key ungültig oder Zugriff auf das Modell verweigert."
-    404 -> "Das eingestellte Gemini-Modell ist nicht verfügbar."
-    429 -> "Google-AI-Studio-Kontingent erschöpft. Bitte später erneut versuchen."
-    else -> "Google AI Studio meldet einen Fehler (HTTP $code)."
-}, fatal = true)
+internal fun geminiHttpError(code: Int) = ScaleRecognitionResult.Error(geminiHttpMessage(code), fatal = true)
 
 internal fun parseGeminiResponse(body: String): ScaleRecognitionResult = try {
     val obj = Json.parseToJsonElement(body).jsonObject

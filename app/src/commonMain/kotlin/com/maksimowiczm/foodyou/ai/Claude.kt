@@ -9,16 +9,18 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.withTimeoutOrNull
 import kotlinx.serialization.json.*
 
-data class ClaudeTask(val model: String = "claude-sonnet-5-5", val effort: String? = null)
+data class ClaudeTask(val model: String = autoModel("sonnet"), val effort: String? = null)
 data class ClaudeSettings(
     val photo: ClaudeTask = ClaudeTask(effort = "low"),
     val nutrition: ClaudeTask = ClaudeTask(effort = "medium"),
     val hasApiKey: Boolean = false,
     val photoParallelism: Int = 4,
 )
-val claudeModels = listOf("claude-sonnet-5-5", "claude-haiku-5-5", "claude-opus-5-5")
+internal val claudeModelLines = listOf("sonnet", "haiku", "opus")
+internal val claudeEfforts = listOf("low", "medium", "high", "xhigh", "max")
+private val claudeModelWithEffort = Regex("claude-(haiku|sonnet|opus)-5-\\d+")
 fun claudeSupportedEfforts(model: String): List<String>? =
-    if (model in claudeModels) listOf("low", "medium", "high", "xhigh", "max") else null
+    if (autoModelLine(model) != null || claudeModelWithEffort.matches(model)) claudeEfforts else null
 fun ClaudeTask.withModel(model: String): ClaudeTask = copy(model = model,
     effort = effort?.takeIf { claudeSupportedEfforts(model)?.contains(it) == true })
 

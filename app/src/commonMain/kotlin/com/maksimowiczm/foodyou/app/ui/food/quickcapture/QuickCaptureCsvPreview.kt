@@ -46,5 +46,7 @@ internal val AiSource.host: String
     get() {
         val host = url.substringAfter("://", "").substringBefore('/').substringBefore('?')
             .substringBefore('#').substringAfterLast('@').substringBefore(':')
+        // Gemini links sources through a Google redirect and names the website in the title.
+        if (host == "vertexaisearch.cloud.google.com" && title != url) return title.removePrefix("www.")
         return host.removePrefix("www.").ifBlank { url }
     }
