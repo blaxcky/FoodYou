@@ -1,5 +1,6 @@
 package com.maksimowiczm.foodyou.app.ui.home.goals
 
+import com.maksimowiczm.foodyou.app.widget.CalorieWidgetModel
 import com.maksimowiczm.foodyou.settings.domain.entity.GoalGaugeCapMarkerStyle
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
@@ -67,7 +68,7 @@ class GoalsCardScreenshotTest {
             for (supplemental in listOf(true, false)) {
                 captureRoboImage(
                     filePath = "GoalsCardScreenshotTest.settings-$modeSwitching-$supplemental.png",
-                    roborazziComposeOptions = goalsCardOptions(width = 414, height = 850),
+                    roborazziComposeOptions = goalsCardOptions(width = 414, height = 915),
                 ) {
                     EnergyFormatterProvider(EnergyFormatter.kilocalories) {
                         MaterialTheme {
@@ -113,7 +114,7 @@ class GoalsCardScreenshotTest {
     fun settingsOptimizedGoalTurnedOff() {
         captureRoboImage(
             filePath = "GoalsCardScreenshotTest.settings-optimized-off.png",
-            roborazziComposeOptions = goalsCardOptions(width = 414, height = 1980),
+            roborazziComposeOptions = goalsCardOptions(width = 414, height = 915),
         ) {
             EnergyFormatterProvider(EnergyFormatter.kilocalories) {
                 MaterialTheme {
@@ -140,6 +141,51 @@ class GoalsCardScreenshotTest {
                         onGaugeSizeChange = {},
                     )
                 }
+            }
+        }
+    }
+
+    /** The widget's side of the page, with its values in the ring's opening or in a row below. */
+    @Test
+    fun settingsWidget() {
+        captureWidgetSettings("settings-widget", SettingsPreviewWidget, height = 915)
+        captureWidgetSettings(
+            "settings-widget-optimized",
+            SettingsPreviewWidget.copy(
+                optimizedGoalKcal = 1700,
+                optimizedLeftKcal = 580,
+                optimizedGoalEnabled = true,
+            ),
+            height = 915,
+        )
+        // Too low to pin the preview above the settings.
+        captureWidgetSettings("settings-widget-low", SettingsPreviewWidget, height = 480)
+    }
+
+    private fun captureWidgetSettings(name: String, model: CalorieWidgetModel, height: Int) {
+        captureRoboImage(
+            filePath = "GoalsCardScreenshotTest.$name.png",
+            roborazziComposeOptions = goalsCardOptions(width = 414, height = height),
+        ) {
+            MaterialTheme {
+                GoalsCardSettingsContent(
+                    onBack = {},
+                    preview = SettingsPreviewDay,
+                    widgetPreview = model,
+                    initialSurface = CalorieRingSurface.Widget,
+                    goalCardModeSwitchingEnabled = true,
+                    supplementalGoalsEnabled = true,
+                    optimizedGoalEnabled = model.optimizedGoalEnabled,
+                    weeklyDetailsStyle = WeeklyDetailsStyle.DifferenceBars,
+                    weeklyChartEnabled = true,
+                    gaugeSizePercent = 100,
+                    widgetDietLabelSizePercent = 120,
+                    onModeSwitchingChange = {},
+                    onSupplementalGoalsChange = {},
+                    onWeeklyDetailsStyleChange = {},
+                    onWeeklyChartChange = {},
+                    onGaugeSizeChange = {},
+                )
             }
         }
     }
@@ -1172,6 +1218,23 @@ class GoalsCardScreenshotTest {
                         GoalDisplaySummaryModel(GoalDisplayMode.Normal, 2100, true),
                         GoalDisplaySummaryModel(GoalDisplayMode.Diet, 1600, true),
                     ),
+            )
+
+        val SettingsPreviewWidget =
+            CalorieWidgetModel(
+                date = LocalDate.parse("2026-11-05"),
+                countedSteps = 1_999,
+                eatenKcal = 1120,
+                burnedKcal = 0,
+                netKcal = 1120,
+                normalGoalKcal = 2100,
+                normalLeftKcal = 980,
+                optimizedGoalKcal = null,
+                optimizedLeftKcal = null,
+                dietGoalConfigured = true,
+                dietGoalKcal = 1600,
+                dietLeftKcal = 480,
+                optimizedGoalEnabled = false,
             )
 
         val SettingsPreviewDay =

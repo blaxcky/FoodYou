@@ -3,6 +3,7 @@ package com.maksimowiczm.foodyou.app.widget.gauge
 import android.content.Context
 import androidx.annotation.DrawableRes
 import androidx.compose.runtime.Composable
+import androidx.compose.ui.unit.DpSize
 import androidx.compose.ui.unit.dp
 import androidx.glance.ColorFilter
 import androidx.glance.GlanceModifier
@@ -50,17 +51,12 @@ import kotlin.math.abs
 internal fun CalorieGaugeWidgetContent(model: CalorieWidgetModel) {
     val context = LocalContext.current
     val gauge = calorieGauge(model)
-    val fontScale = context.resources.configuration.fontScale
-    // As on the card, a very large font needs the ring's room for its center value.
-    val openingLabel = gauge.openingZone != null && fontScale <= GoalZoneLabelMaxFontScale
     val spec =
         calorieGaugeLayoutSpec(
+            model = model,
+            gauge = gauge,
             size = LocalSize.current,
-            fontScale = fontScale,
-            showLegend = gauge.zones.isNotEmpty() && !openingLabel,
-            capBrackets = gauge.capBrackets,
-            openingLabelScale =
-                if (openingLabel) model.dietLabelSizePercent / 100f else null,
+            fontScale = context.resources.configuration.fontScale,
         )
 
     Box(
@@ -140,6 +136,24 @@ internal fun CalorieGaugeWidgetContent(model: CalorieWidgetModel) {
             )
         }
     }
+}
+
+/** The layout that shows [model]'s [gauge]; shared with the preview in the settings. */
+internal fun calorieGaugeLayoutSpec(
+    model: CalorieWidgetModel,
+    gauge: CalorieGauge,
+    size: DpSize,
+    fontScale: Float,
+): CalorieGaugeLayoutSpec {
+    // As on the card, a very large font needs the ring's room for its center value.
+    val openingLabel = gauge.openingZone != null && fontScale <= GoalZoneLabelMaxFontScale
+    return calorieGaugeLayoutSpec(
+        size = size,
+        fontScale = fontScale,
+        showLegend = gauge.zones.isNotEmpty() && !openingLabel,
+        capBrackets = gauge.capBrackets,
+        openingLabelScale = if (openingLabel) model.dietLabelSizePercent / 100f else null,
+    )
 }
 
 /** Room between a side column and the ring, on the ring's side. */
