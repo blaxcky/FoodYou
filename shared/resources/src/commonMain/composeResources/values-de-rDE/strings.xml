@@ -910,6 +910,7 @@
     <string name="cloud_nutrition_setup">%1$s einrichten</string>
     <string name="cloud_nutrition_via">%1$s · via %2$s</string>
     <string name="cloud_nutrition_search_unconfirmed">Für diese Antwort wurde keine Websuche gemeldet. Die Werte können aus dem Wissen des Modells stammen.</string>
+    <string name="cloud_nutrition_used_model">%1$s · Denkaufwand: %2$s</string>
     <string name="cloud_nutrition_calculate">Mit %1$s berechnen</string>
     <string name="label_preferred_meal">Standardmahlzeit</string>
     <string name="label_meal_automatic">Automatisch</string>

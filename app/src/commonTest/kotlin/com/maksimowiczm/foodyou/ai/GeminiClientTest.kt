@@ -12,7 +12,7 @@ import kotlinx.serialization.json.*
 class GeminiClientTest {
     private val redirect = "https://vertexaisearch.cloud.google.com/grounding-api-redirect/abc"
     private fun answer(text: String, extra: String = "", reason: String = "STOP") =
-        """{"candidates":[{"finishReason":"$reason","content":{"parts":[{"text":"thinking","thought":true},{"text":"$text"}]}$extra}]}"""
+        """{"candidates":[{"finishReason":"$reason","content":{"parts":[{"text":"thinking","thought":true},{"text":"$text"}]}$extra}],"modelVersion":"gemini-3.8-flash"}"""
     private val grounded = ""","groundingMetadata":{"webSearchQueries":["apple"],"groundingChunks":[{"web":{"uri":"$redirect","title":"usda.gov"}},{"web":{"uri":"javascript:x","title":"bad"}}]}"""
 
     @Test fun searchesTheWebAndReturnsCsvWithSources() = runTest {
@@ -31,6 +31,8 @@ class GeminiClientTest {
             assertEquals(listOf(AiSource("usda.gov", redirect)), result.sources)
             assertEquals("usda.gov", result.sources.single().host)
             assertTrue(result.searchConfirmed)
+            // The alias is resolved to the model that answered.
+            assertEquals(UsedModel("gemini-3.8-flash", "medium"), result.model)
         } finally { http.close() }
     }
 

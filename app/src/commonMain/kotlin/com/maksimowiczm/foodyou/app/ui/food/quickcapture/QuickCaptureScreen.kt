@@ -10,6 +10,8 @@ import com.maksimowiczm.foodyou.ai.PromptShareTarget
 import com.maksimowiczm.foodyou.ai.NutritionProvider
 import com.maksimowiczm.foodyou.ai.NutritionEstimate
 import com.maksimowiczm.foodyou.ai.AiSource
+import com.maksimowiczm.foodyou.ai.UsedModel
+import com.maksimowiczm.foodyou.ai.aiEffortLabel
 import kotlinx.coroutines.Job
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.aspectRatio
@@ -291,6 +293,7 @@ fun QuickCaptureScreen(
             shareAppLabel = shareTarget.label,
             sources = nutritionDraft?.result?.sources.orEmpty(),
             searchConfirmed = nutritionDraft?.result?.searchConfirmed ?: true,
+            model = nutritionDraft?.result?.model,
             state = csvImportState,
             onCsvChange = {
                 csvText = it
@@ -861,6 +864,7 @@ internal fun QuickCaptureCsvImportDialog(
     preview: QuickCaptureCsvPreview? = null,
     sources: List<AiSource> = emptyList(),
     searchConfirmed: Boolean = true,
+    model: UsedModel? = null,
     shareAppLabel: String = PromptShareTarget.ChatGpt.label,
 ) {
     val isSubmitting = state == QuickCaptureCsvImportState.Submitting
@@ -877,6 +881,7 @@ internal fun QuickCaptureCsvImportDialog(
             preview = preview,
             sources = sources,
             searchConfirmed = searchConfirmed,
+            model = model,
             shareAppLabel = shareAppLabel,
         )
     }
@@ -896,6 +901,7 @@ internal fun QuickCaptureCsvImportDialogCard(
     preview: QuickCaptureCsvPreview? = null,
     sources: List<AiSource> = emptyList(),
     searchConfirmed: Boolean = true,
+    model: UsedModel? = null,
     shareAppLabel: String = PromptShareTarget.ChatGpt.label,
     initiallyShowCsv: Boolean = false,
 ) {
@@ -987,6 +993,13 @@ internal fun QuickCaptureCsvImportDialogCard(
                     Text(
                         subtitle,
                         style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+                if (model != null) {
+                    Text(
+                        stringResource(Res.string.cloud_nutrition_used_model, model.id, aiEffortLabel(model.effort)),
+                        style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
                 }

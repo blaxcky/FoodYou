@@ -17,7 +17,15 @@ data class OpenAiSettings(
 )
 data class AiSource(val title: String, val url: String)
 /** [searchConfirmed] is false when the provider did not report whether it searched the web. */
-data class NutritionEstimate(val csv: String, val sources: List<AiSource>, val searchConfirmed: Boolean = true)
+data class NutritionEstimate(
+    val csv: String,
+    val sources: List<AiSource>,
+    val searchConfirmed: Boolean = true,
+    val model: UsedModel? = null,
+)
+
+/** The model that answered, never an automatic choice; a null [effort] is the model's own default. */
+data class UsedModel(val id: String, val effort: String?)
 
 internal val openAiModelLines = listOf("luna", "terra", "sol", "astra")
 fun supportedEfforts(model: String): List<String>? = when (autoModelLine(model) ?: openAiModelLine(model)) {

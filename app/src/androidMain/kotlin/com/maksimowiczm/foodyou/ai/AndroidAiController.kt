@@ -226,23 +226,23 @@ internal class AndroidAiController(
         AiProvider.Local, AiProvider.LocalE2B -> this
     }
 
-    private suspend fun requestOpenAi(prompt: String, nutrition: Boolean): Pair<String, NutritionEstimate> {
+    private suspend fun requestOpenAi(prompt: String, nutrition: Boolean): NutritionEstimate {
         val key = readKey(openAiKeyFile)
         val task = settings.value.openAi.let { if (nutrition) it.nutrition else it.photo }.resolve(key, nutrition)
-        return task.model to OpenAiClient(client, key).request(task, prompt, web = nutrition)
+        return OpenAiClient(client, key).request(task, prompt, web = nutrition).copy(model = UsedModel(task.model, task.effort))
     }
 
-    private suspend fun requestClaude(prompt: String, nutrition: Boolean): Pair<String, NutritionEstimate> {
+    private suspend fun requestClaude(prompt: String, nutrition: Boolean): NutritionEstimate {
         val key = readKey(claudeKeyFile)
         val task = settings.value.claude.let { if (nutrition) it.nutrition else it.photo }.resolve(key, nutrition)
-        return task.model to ClaudeClient(client, key).request(task, prompt, web = nutrition)
+        return ClaudeClient(client, key).request(task, prompt, web = nutrition).copy(model = UsedModel(task.model, task.effort))
     }
 
-    private suspend fun searchWithGemini(prompt: String): Pair<String, NutritionEstimate> {
+    private suspend fun searchWithGemini(prompt: String): NutritionEstimate {
         val key = readKey(keyFile)
         val config = settings.value
         val model = catalog.resolve(AiProvider.Gemini, key, config.geminiNutritionModel, web = true).id
-        return model to GeminiClient(client, key).searchNutrition(model, prompt, config.geminiNutritionEffort)
+        return GeminiClient(client, key).searchNutrition(model, prompt, config.geminiNutritionEffort)
     }
 
     override suspend fun saveGeminiOptions(nutritionModel: String, photoEffort: String?, nutritionEffort: String?) {
@@ -258,14 +258,15 @@ internal class AndroidAiController(
     }
 
     override suspend fun testGeminiNutrition(): String = try {
-        val (model, result) = searchWithGemini(SEARCH_TEST_PROMPT)
+        val result = searchWithGemini(SEARCH_TEST_PROMPT)
+        val model = result.model?.id
         if (result.searchConfirmed) "Gemini: OK ($model)"
         else "Gemini: Antwort erhalten, aber keine Websuche gemeldet / no web search reported ($model)"
     } catch (e: CancellationException) { throw e
     } catch (e: Exception) { e.message ?: "Gemini: Fehler / error" }
 
     override suspend fun testOpenAi(nutrition: Boolean): String = try {
-        "OpenAI: OK (${requestOpenAi("Reply OK.", nutrition).first})"
+        "OpenAI: OK (${requestOpenAi("Reply OK.", nutrition).model?.id})"
     } catch (e: CancellationException) { throw e
     } catch (e: Exception) { e.message ?: "OpenAI: Fehler / error" }
 
@@ -293,7 +294,7 @@ internal class AndroidAiController(
     }
 
     override suspend fun testClaude(nutrition: Boolean): String = try {
-        "Claude: OK (${requestClaude(if (nutrition) SEARCH_TEST_PROMPT else "Reply OK.", nutrition).first})"
+        "Claude: OK (${requestClaude(if (nutrition) SEARCH_TEST_PROMPT else "Reply OK.", nutrition).model?.id})"
     } catch (e: CancellationException) { throw e
     } catch (e: Exception) { e.message ?: "Claude: Fehler / error" }
 
@@ -314,9 +315,9 @@ internal class AndroidAiController(
     }
 
     override suspend fun estimateNutrition(prompt: String, provider: NutritionProvider): NutritionEstimate = when (provider) {
-        NutritionProvider.OpenAI -> requestOpenAi(prompt, nutrition = true).second
-        NutritionProvider.Claude -> requestClaude(prompt, nutrition = true).second
-        NutritionProvider.Gemini -> searchWithGemini(prompt).second
+        NutritionProvider.OpenAI -> requestOpenAi(prompt, nutrition = true)
+        NutritionProvider.Claude -> requestClaude(prompt, nutrition = true)
+        NutritionProvider.Gemini -> searchWithGemini(prompt)
     }
 
     private fun atomicWrite(file: File, bytes: ByteArray) {

@@ -41,7 +41,8 @@ internal class GeminiClient(private val client: HttpClient, private val key: Str
             // Reporting tool calls is a preview feature that older models reject.
             if (response.status.value == 400) response = send(model, prompt, effort, reportSearches = false)
             check(response.status.value in 200..299) { geminiHttpMessage(response.status.value) }
-            return parseGeminiNutrition(response.bodyAsText())
+            val body = response.bodyAsText()
+            return parseGeminiNutrition(body).copy(model = UsedModel(geminiModelVersion(body) ?: model, effort))
         } catch (e: CancellationException) { throw e
         } catch (e: IllegalStateException) { throw e
         } catch (_: Exception) { error("Gemini nicht erreichbar oder Zeitlimit überschritten / unavailable or timed out.") }
@@ -79,6 +80,11 @@ internal fun geminiHttpMessage(code: Int): String = when (code) {
     429 -> "Google-AI-Studio-Kontingent erschöpft. Bitte später erneut versuchen."
     else -> "Google AI Studio meldet einen Fehler (HTTP $code)."
 }
+
+/** Names the model behind an alias such as gemini-flash-latest. */
+private fun geminiModelVersion(body: String): String? =
+    (Json.parseToJsonElement(body).jsonObject["modelVersion"] as? JsonPrimitive)?.contentOrNull
+        ?.removePrefix("models/")?.takeIf(String::isNotBlank)
 
 internal fun parseGeminiNutrition(body: String): NutritionEstimate {
     val root = Json.parseToJsonElement(body).jsonObject

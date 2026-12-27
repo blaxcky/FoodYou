@@ -929,9 +929,11 @@ class QuickCaptureScreenshotTest {
                             "https://www.heissundsuess.at/wp-content/uploads/2026/01/Sachertorte_Classic_SPEZIFIKATION.pdf",
                         ),
                         com.maksimowiczm.foodyou.ai.AiSource("Nährwertangaben", "https://www.erlenbacher.de/docs/krapfen.pdf"),
-                    ))
+                    ),
+                    model = com.maksimowiczm.foodyou.ai.UsedModel("gemini-4-neon", "medium"))
             }
         }
+        compose.onNodeWithText("gemini-4-neon · Denkaufwand: Mittel").assertIsDisplayed()
         compose.onNodeWithText("heissundsuess.at").assertIsDisplayed()
         compose.onNodeWithText("erlenbacher.de").assertIsDisplayed()
         capture("openai-csv-sources")

@@ -1036,6 +1036,7 @@
     <string name="cloud_nutrition_setup">Set up %1$s</string>
     <string name="cloud_nutrition_via">%1$s · via %2$s</string>
     <string name="cloud_nutrition_search_unconfirmed">No web search was reported for this answer. The values may come from the model's own knowledge.</string>
+    <string name="cloud_nutrition_used_model">%1$s · Reasoning effort: %2$s</string>
     <string name="cloud_nutrition_calculate">Calculate with %1$s</string>
     <string name="label_preferred_meal">Default meal</string>
     <string name="label_meal_automatic">Automatic</string>
