@@ -21,7 +21,6 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Delete
-import androidx.compose.material.icons.filled.FitnessCenter
 import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material.icons.filled.Sync
@@ -207,12 +206,6 @@ fun HomeScreen(
                 },
                 actions = {
                     HomeSyncButton(state = homeSyncState, onClick = onHomeSyncClick)
-                    IconButton(onClick = onTrainingClick) {
-                        Icon(
-                            imageVector = Icons.Filled.FitnessCenter,
-                            contentDescription = stringResource(Res.string.workout_open),
-                        )
-                    }
                     IconButton(onClick = onQuickCapture) {
                         Icon(
                             imageVector = Icons.Outlined.AddAPhoto,
@@ -362,6 +355,7 @@ fun HomeScreen(
                                     onEdit = onEditActivityClick,
                                     onEditImported = onEditImportedActivityClick,
                                     onStepExclusions = onStepExclusionsClick,
+                                    onTraining = onTrainingClick,
                                     onTrainingDay = onTrainingDayClick,
                                     onLongClick = onActivityCardLongClick,
                                     modifier =

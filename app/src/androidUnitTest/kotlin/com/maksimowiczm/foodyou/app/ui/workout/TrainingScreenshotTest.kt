@@ -462,6 +462,7 @@ class TrainingScreenshotTest {
                     onEdit = {},
                     onEditImported = {},
                     onStepExclusions = {},
+                    onTraining = {},
                     onLongClick = {},
                 )
             }

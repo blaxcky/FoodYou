@@ -20,6 +20,7 @@ import androidx.compose.material.icons.filled.MonitorHeart
 import androidx.compose.material.icons.filled.Sync
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -52,6 +53,7 @@ internal fun ActivitiesCard(
     onEdit: (id: Long) -> Unit,
     onEditImported: (id: Long) -> Unit,
     onStepExclusions: (epochDay: Long) -> Unit,
+    onTraining: () -> Unit,
     onLongClick: () -> Unit,
     modifier: Modifier = Modifier,
     onTrainingDay: (epochDay: Long) -> Unit = {},
@@ -65,6 +67,7 @@ internal fun ActivitiesCard(
         onEdit = onEdit,
         onEditImported = onEditImported,
         onStepExclusions = { onStepExclusions(homeState.selectedDate.toEpochDays()) },
+        onTraining = onTraining,
         onLongClick = onLongClick,
         onTrainingDay = { onTrainingDay(homeState.selectedDate.toEpochDays()) },
         modifier = modifier,
@@ -78,6 +81,7 @@ internal fun ActivitiesCardContent(
     onEdit: (id: Long) -> Unit,
     onEditImported: (id: Long) -> Unit,
     onStepExclusions: () -> Unit,
+    onTraining: () -> Unit,
     onLongClick: () -> Unit,
     modifier: Modifier = Modifier,
     onTrainingDay: () -> Unit = {},
@@ -91,7 +95,8 @@ internal fun ActivitiesCardContent(
     ) {
         Column {
             Row(
-                modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 10.dp),
+                modifier =
+                    Modifier.fillMaxWidth().padding(start = 16.dp, end = 8.dp, top = 6.dp, bottom = 6.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 Text(
@@ -107,6 +112,17 @@ internal fun ActivitiesCardContent(
                         style = MaterialTheme.typography.bodyLarge,
                         color = MaterialTheme.colorScheme.primary,
                         fontWeight = FontWeight.SemiBold,
+                    )
+                }
+                IconButton(
+                    onClick = onTraining,
+                    modifier = Modifier.padding(start = 8.dp).size(32.dp),
+                ) {
+                    Icon(
+                        imageVector = Icons.Filled.FitnessCenter,
+                        contentDescription = stringResource(Res.string.workout_open),
+                        modifier = Modifier.size(22.dp),
+                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
                 }
             }

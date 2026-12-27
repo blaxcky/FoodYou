@@ -101,6 +101,7 @@ class ActivitiesCardScreenshotTest {
                         onEdit = {},
                         onEditImported = {},
                         onStepExclusions = {},
+                        onTraining = {},
                         onLongClick = {},
                     )
                 }
