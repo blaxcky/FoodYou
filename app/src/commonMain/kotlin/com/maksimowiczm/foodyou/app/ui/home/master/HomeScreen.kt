@@ -22,11 +22,13 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.FitnessCenter
+import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material.icons.filled.Sync
 import androidx.compose.material.icons.filled.SwapHoriz
 import androidx.compose.material.icons.outlined.AddAPhoto
 import androidx.compose.material.icons.outlined.Check
+import androidx.compose.material.icons.outlined.Schedule
 import androidx.compose.material.icons.outlined.Warning
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.BottomAppBar
@@ -122,7 +124,7 @@ fun HomeScreen(
     LaunchedEffect(homeState.selectedDate) { goalsViewModel.setDate(homeState.selectedDate) }
 
     val scrollBehavior = TopAppBarDefaults.exitUntilCollapsedScrollBehavior()
-    var showSettingsMenu by remember { mutableStateOf(false) }
+    var showMoreMenu by remember { mutableStateOf(false) }
     var showFddbLoginDialog by remember { mutableStateOf(false) }
     var showDeleteSelectedEntriesDialog by rememberSaveable { mutableStateOf(false) }
     var showMoveSelectedEntriesSheet by rememberSaveable { mutableStateOf(false) }
@@ -217,30 +219,38 @@ fun HomeScreen(
                             contentDescription = stringResource(Res.string.headline_quick_capture),
                         )
                     }
-                    IconButton(onClick = { showSettingsMenu = true }) {
-                        Icon(
-                            imageVector = Icons.Filled.Settings,
-                            contentDescription = stringResource(Res.string.action_go_to_settings),
-                        )
-                    }
-                    DropdownMenu(
-                        expanded = showSettingsMenu,
-                        onDismissRequest = { showSettingsMenu = false },
-                    ) {
-                        DropdownMenuItem(
-                            text = { Text(stringResource(Res.string.headline_pending_products)) },
-                            onClick = {
-                                showSettingsMenu = false
-                                onPendingProducts()
-                            },
-                        )
-                        DropdownMenuItem(
-                            text = { Text(stringResource(Res.string.headline_settings)) },
-                            onClick = {
-                                showSettingsMenu = false
-                                onSettings()
-                            },
-                        )
+                    Box {
+                        IconButton(onClick = { showMoreMenu = true }) {
+                            Icon(
+                                imageVector = Icons.Filled.MoreVert,
+                                contentDescription = stringResource(Res.string.action_show_more),
+                            )
+                        }
+                        DropdownMenu(
+                            expanded = showMoreMenu,
+                            onDismissRequest = { showMoreMenu = false },
+                        ) {
+                            DropdownMenuItem(
+                                text = { Text(stringResource(Res.string.headline_pending_products)) },
+                                leadingIcon = {
+                                    Icon(imageVector = Icons.Outlined.Schedule, contentDescription = null)
+                                },
+                                onClick = {
+                                    showMoreMenu = false
+                                    onPendingProducts()
+                                },
+                            )
+                            DropdownMenuItem(
+                                text = { Text(stringResource(Res.string.headline_settings)) },
+                                leadingIcon = {
+                                    Icon(imageVector = Icons.Filled.Settings, contentDescription = null)
+                                },
+                                onClick = {
+                                    showMoreMenu = false
+                                    onSettings()
+                                },
+                            )
+                        }
                     }
                 },
                 scrollBehavior = scrollBehavior,
