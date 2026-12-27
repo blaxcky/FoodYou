@@ -251,18 +251,19 @@ show_status() {
 }
 
 install_and_launch() {
+    local variant="$1"
     local serial
     serial="$(start_avd)"
 
     require_executable "$JAVA_HOME_DIR/bin/java" "JDK 21"
     require_executable "$REPO_ROOT/gradlew" "Gradle wrapper"
 
-    log "Building and installing devRelease on $serial..."
+    log "Building and installing $variant on $serial..."
     GRADLE_USER_HOME="$REPO_ROOT/.gradle" \
         JAVA_HOME="$JAVA_HOME_DIR" \
         ANDROID_HOME="$SDK_DIR" \
         ANDROID_SERIAL="$serial" \
-        "$REPO_ROOT/gradlew" :app:installDevRelease --console=plain
+        "$REPO_ROOT/gradlew" ":app:install${variant^}" --console=plain
 
     log "Launching $APP_ID on $serial..."
     "$ADB" -s "$serial" shell am force-stop "$APP_ID"
@@ -317,6 +318,8 @@ Commands:
   wait        Wait for a starting $AVD_NAME to finish booting.
   status      Show the state and serial of $AVD_NAME.
   install     Start the AVD, install devRelease, and launch FoodYou.
+  install-debug
+              Same as install, but with the unshrunk debug variant.
   inspect     Save layout JSON and screenshots under captures/android-emulator/.
   stop        Stop only $AVD_NAME.
 EOF
@@ -338,7 +341,10 @@ case "${1:-}" in
         show_status
         ;;
     install)
-        install_and_launch
+        install_and_launch devRelease
+        ;;
+    install-debug)
+        install_and_launch debug
         ;;
     inspect)
         inspect_app

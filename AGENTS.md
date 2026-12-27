@@ -128,9 +128,15 @@ physical device or unrelated emulator is never selected accidentally:
 ```bash
 ./dev/android-emulator.sh start
 ./dev/android-emulator.sh install
+./dev/android-emulator.sh install-debug
 ./dev/android-emulator.sh inspect
 ./dev/android-emulator.sh stop
 ```
+
+For small UI changes such as icons, text, or layout, use `install-debug`: it installs the `debug`
+variant, which skips R8. Use `install` (`devRelease`) after changes to Koin wiring, dependencies, keep
+rules, or code that relies on reflection or JNI, because a debug build does not show R8 failures. Both
+variants share the app ID and signing key, so either one replaces the other and keeps the app data.
 
 The emulator runs headlessly on demand and preserves its app data and Quick Boot state. Use
 `cold-start` if a saved emulator snapshot is unhealthy. When Codex invokes the helper, all commands
