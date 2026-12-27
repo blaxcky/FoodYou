@@ -262,6 +262,7 @@
     <string name="action_confirm">Confirm</string>
     <string name="action_add_meal">Add meal</string>
     <string name="action_add_activity">Add activity</string>
+    <string name="action_add_activity_short">Activity</string>
     <string name="action_edit_activity">Edit activity</string>
     <string name="action_edit">Edit</string>
     <string name="action_insert_suggested_search">Insert suggested search</string>

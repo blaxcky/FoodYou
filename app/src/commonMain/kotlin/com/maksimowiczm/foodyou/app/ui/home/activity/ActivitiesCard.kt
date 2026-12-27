@@ -20,10 +20,10 @@ import androidx.compose.material.icons.filled.MonitorHeart
 import androidx.compose.material.icons.filled.Sync
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
+import androidx.compose.material3.VerticalDivider
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.ui.Alignment
@@ -31,7 +31,9 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -95,8 +97,7 @@ internal fun ActivitiesCardContent(
     ) {
         Column {
             Row(
-                modifier =
-                    Modifier.fillMaxWidth().padding(start = 16.dp, end = 8.dp, top = 6.dp, bottom = 6.dp),
+                modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 10.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 Text(
@@ -112,17 +113,6 @@ internal fun ActivitiesCardContent(
                         style = MaterialTheme.typography.bodyLarge,
                         color = MaterialTheme.colorScheme.primary,
                         fontWeight = FontWeight.SemiBold,
-                    )
-                }
-                IconButton(
-                    onClick = onTraining,
-                    modifier = Modifier.padding(start = 8.dp).size(32.dp),
-                ) {
-                    Icon(
-                        imageVector = Icons.Filled.FitnessCenter,
-                        contentDescription = stringResource(Res.string.workout_open),
-                        modifier = Modifier.size(22.dp),
-                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
                 }
             }
@@ -230,23 +220,57 @@ internal fun ActivitiesCardContent(
             }
 
             HorizontalDivider(Modifier.padding(horizontal = 16.dp))
-            Row(
-                modifier =
-                    Modifier.fillMaxWidth().clickable(onClick = onAdd).padding(horizontal = 16.dp, vertical = 10.dp),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                Icon(
-                    imageVector = Icons.Filled.Add,
-                    contentDescription = null,
-                    tint = MaterialTheme.colorScheme.primary,
+            Row(modifier = Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                FooterAction(
+                    icon = Icons.Filled.Add,
+                    text = stringResource(Res.string.action_add_activity_short),
+                    onClickLabel = stringResource(Res.string.action_add_activity),
+                    onClick = onAdd,
+                    modifier = Modifier.weight(1f),
                 )
-                Text(
-                    text = stringResource(Res.string.action_add_activity),
-                    modifier = Modifier.padding(start = 20.dp),
-                    style = MaterialTheme.typography.titleMedium,
+                VerticalDivider(Modifier.height(32.dp))
+                FooterAction(
+                    icon = Icons.Filled.FitnessCenter,
+                    text = stringResource(Res.string.workout_title),
+                    onClickLabel = stringResource(Res.string.workout_open),
+                    onClick = onTraining,
+                    modifier = Modifier.weight(1f),
                 )
             }
         }
+    }
+}
+
+/** One half of the card footer. Both halves look the same, so neither action outranks the other. */
+@Composable
+private fun FooterAction(
+    icon: ImageVector,
+    text: String,
+    onClickLabel: String,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    Row(
+        modifier =
+            modifier
+                .clickable(onClickLabel = onClickLabel, role = Role.Button, onClick = onClick)
+                .heightIn(min = 56.dp)
+                .padding(horizontal = 8.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(10.dp, Alignment.CenterHorizontally),
+    ) {
+        Icon(
+            imageVector = icon,
+            contentDescription = null,
+            modifier = Modifier.size(22.dp),
+            tint = MaterialTheme.colorScheme.primary,
+        )
+        Text(
+            text = text,
+            style = MaterialTheme.typography.titleMedium,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+        )
     }
 }
 
