@@ -21,6 +21,7 @@ class GeminiClientTest {
             assertEquals("secret", request.headers["x-goog-api-key"])
             val body = Json.parseToJsonElement((request.body as TextContent).text).jsonObject
             assertNotNull(body["tools"]!!.jsonArray.single().jsonObject["google_search"])
+            assertTrue(body["toolConfig"]!!.jsonObject["includeServerSideToolInvocations"]!!.jsonPrimitive.boolean)
             respond(answer("```csv\\na,b\\n1,2\\n```", grounded))
         })
         try {
@@ -28,14 +29,35 @@ class GeminiClientTest {
             assertEquals("a,b\n1,2", result.csv)
             assertEquals(listOf(AiSource("usda.gov", redirect)), result.sources)
             assertEquals("usda.gov", result.sources.single().host)
+            assertTrue(result.searchConfirmed)
         } finally { http.close() }
     }
 
-    @Test fun answersWithoutSearchOrEndAreRejected() {
-        assertFailsWith<IllegalStateException> { parseGeminiNutrition(answer("csv")) }
+    @Test fun incompleteAnswersAreRejected() {
         assertFailsWith<IllegalStateException> { parseGeminiNutrition(answer("csv", grounded, "MAX_TOKENS")) }
         assertFailsWith<IllegalStateException> { parseGeminiNutrition(answer("", grounded)) }
         assertFailsWith<IllegalStateException> { parseGeminiNutrition("""{"promptFeedback":{"blockReason":"SAFETY"}}""") }
+    }
+
+    @Test fun uncitedSearchIsRecognizedAndMissingSearchIsOnlyMarked() {
+        val searched = parseGeminiNutrition("""{"candidates":[{"finishReason":"STOP","content":{"parts":[{"text":"I will search."},
+            {"toolCall":{"toolType":"GOOGLE_SEARCH_WEB","args":{"queries":["apple"]},"id":"1"}},
+            {"toolResponse":{"toolType":"GOOGLE_SEARCH_WEB","response":{},"id":"1"}},{"text":"a,b"}]}}]}""")
+        assertEquals(NutritionEstimate("a,b", emptyList(), searchConfirmed = true), searched)
+        assertEquals(NutritionEstimate("csv", emptyList(), searchConfirmed = false), parseGeminiNutrition(answer("csv")))
+    }
+
+    @Test fun modelsThatRejectTheSearchReportAreAskedWithoutIt() = runTest {
+        val reported = mutableListOf<Boolean>()
+        val http = HttpClient(MockEngine { request ->
+            val body = Json.parseToJsonElement((request.body as TextContent).text).jsonObject
+            reported += "toolConfig" in body
+            if (reported.size == 1) respond("", HttpStatusCode.BadRequest) else respond(answer("csv", grounded))
+        })
+        try {
+            assertEquals("csv", GeminiClient(http, "secret").searchNutrition("gemini-2.5-flash-lite", "foods").csv)
+            assertEquals(listOf(true, false), reported)
+        } finally { http.close() }
     }
 
     @Test fun httpErrorsDoNotExposeTheResponse() = runTest {

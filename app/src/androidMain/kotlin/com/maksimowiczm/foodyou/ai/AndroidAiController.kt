@@ -245,7 +245,9 @@ internal class AndroidAiController(
     }
 
     override suspend fun testGeminiNutrition(): String = try {
-        "Gemini: OK (${searchWithGemini(SEARCH_TEST_PROMPT).first})"
+        val (model, result) = searchWithGemini(SEARCH_TEST_PROMPT)
+        if (result.searchConfirmed) "Gemini: OK ($model)"
+        else "Gemini: Antwort erhalten, aber keine Websuche gemeldet / no web search reported ($model)"
     } catch (e: CancellationException) { throw e
     } catch (e: Exception) { e.message ?: "Gemini: Fehler / error" }
 

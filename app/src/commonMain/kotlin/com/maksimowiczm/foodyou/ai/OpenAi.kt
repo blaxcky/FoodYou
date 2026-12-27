@@ -16,7 +16,8 @@ data class OpenAiSettings(
     val photoParallelism: Int = 4,
 )
 data class AiSource(val title: String, val url: String)
-data class NutritionEstimate(val csv: String, val sources: List<AiSource>)
+/** [searchConfirmed] is false when the provider did not report whether it searched the web. */
+data class NutritionEstimate(val csv: String, val sources: List<AiSource>, val searchConfirmed: Boolean = true)
 
 internal val openAiModelLines = listOf("luna", "terra", "sol", "astra")
 fun supportedEfforts(model: String): List<String>? = when (autoModelLine(model) ?: openAiModelLine(model)) {

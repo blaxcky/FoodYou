@@ -290,6 +290,7 @@ fun QuickCaptureScreen(
             preview = csvPreview,
             shareAppLabel = shareTarget.label,
             sources = nutritionDraft?.result?.sources.orEmpty(),
+            searchConfirmed = nutritionDraft?.result?.searchConfirmed ?: true,
             state = csvImportState,
             onCsvChange = {
                 csvText = it
@@ -859,6 +860,7 @@ internal fun QuickCaptureCsvImportDialog(
     onImport: () -> Unit,
     preview: QuickCaptureCsvPreview? = null,
     sources: List<AiSource> = emptyList(),
+    searchConfirmed: Boolean = true,
     shareAppLabel: String = PromptShareTarget.ChatGpt.label,
 ) {
     val isSubmitting = state == QuickCaptureCsvImportState.Submitting
@@ -874,6 +876,7 @@ internal fun QuickCaptureCsvImportDialog(
             onImport = onImport,
             preview = preview,
             sources = sources,
+            searchConfirmed = searchConfirmed,
             shareAppLabel = shareAppLabel,
         )
     }
@@ -892,6 +895,7 @@ internal fun QuickCaptureCsvImportDialogCard(
     onImport: () -> Unit,
     preview: QuickCaptureCsvPreview? = null,
     sources: List<AiSource> = emptyList(),
+    searchConfirmed: Boolean = true,
     shareAppLabel: String = PromptShareTarget.ChatGpt.label,
     initiallyShowCsv: Boolean = false,
 ) {
@@ -1063,6 +1067,15 @@ internal fun QuickCaptureCsvImportDialogCard(
                     maxLines = 8,
                     keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
                     keyboardActions = KeyboardActions(onDone = { if (canImport) onImport() }),
+                )
+            }
+
+            if (!searchConfirmed) {
+                Text(
+                    stringResource(Res.string.cloud_nutrition_search_unconfirmed),
+                    modifier = Modifier.padding(horizontal = 24.dp),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
             }
 

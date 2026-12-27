@@ -902,6 +902,20 @@ class QuickCaptureScreenshotTest {
         capture("openai-error")
     }
 
+    @Test fun csvWithoutReportedSearch() {
+        show {
+            Box(Modifier.fillMaxSize().padding(24.dp), contentAlignment = Alignment.Center) {
+                QuickCaptureCsvImportDialogCard(
+                    TwoRowCsv,
+                    QuickCaptureCsvImportState.Idle, {}, {}, {},
+                    preview = QuickCaptureCsvPreview(TwoRowCsv, TwoRows, 2, "Abendessen"),
+                    searchConfirmed = false)
+            }
+        }
+        compose.onNodeWithText("Für diese Antwort wurde keine Websuche gemeldet", substring = true).assertIsDisplayed()
+        capture("csv-without-search")
+    }
+
     @Test fun openAiCsvWithSources() {
         show {
             Box(Modifier.fillMaxSize().padding(24.dp), contentAlignment = Alignment.Center) {

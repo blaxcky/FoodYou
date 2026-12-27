@@ -45,7 +45,10 @@ Gespeicherte IDs, die frühere Versionen fest anboten, werden einmalig auf ihre 
 (Markierung `models.auto`); eigene IDs und spätere feste Auswahlen bleiben unverändert.
 
 Nährwerte mit Websuche gibt es für OpenAI, Claude und Gemini. Gemini verwendet `google_search` in
-`generateContent`; Antworten ohne erkennbare Suche werden wie bei den anderen Anbietern verworfen.
+`generateContent`. `groundingMetadata` nennt nur Suchen, die die Antwort zitiert, und eine CSV zitiert
+nichts. Deshalb fordert `includeServerSideToolInvocations` (Vorschau; bei HTTP 400 ohne das Feld
+wiederholt) die Suchaufrufe selbst an. Meldet Google trotzdem keine Suche, bleibt das Ergebnis mit
+einem Hinweis im Importdialog erhalten. OpenAI und Claude verwerfen Antworten ohne Suche.
 
 Modell, Teildownload, KI-Konfiguration und verschlüsselter API-Key liegen unter
 `Context.noBackupFilesDir/ai`. Der vorhandene vollständige Backup-Export kopiert diesen
