@@ -45,6 +45,11 @@ internal data class CalorieGauge(
     val remainingKcal: Int,
     /** How the goals off the ring are marked on its end caps. */
     val capMarkerStyle: GoalGaugeCapMarkerStyle = GoalGaugeCapMarkerStyle.Teardrop,
+    /**
+     * The Diet goal when its value sits in the ring's opening instead of the row below, as on the
+     * card: only with the Optimized goal turned off.
+     */
+    val openingZone: CalorieGaugeZone? = null,
 ) {
     val exceeded: Boolean
         get() = remainingKcal < 0
@@ -99,5 +104,9 @@ internal fun calorieGauge(model: CalorieWidgetModel): CalorieGauge {
         zones = zones,
         remainingKcal = model.normalLeftKcal,
         capMarkerStyle = model.capMarkerStyle,
+        openingZone =
+            zones.singleOrNull()?.takeIf {
+                !model.optimizedGoalEnabled && it.kind == CalorieGaugeZoneKind.Diet
+            },
     )
 }

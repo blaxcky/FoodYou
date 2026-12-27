@@ -98,6 +98,15 @@ internal class GoalsViewModel(
             initialValue = runBlocking { _goalGaugeMarkerGapDegrees.first() },
         )
 
+    private val _goalGaugeDietLabelSizePercent =
+        settingsRepository.observe().map { it.goalGaugeDietLabelSizePercent }
+    val goalGaugeDietLabelSizePercent: StateFlow<Int> =
+        _goalGaugeDietLabelSizePercent.stateIn(
+            scope = viewModelScope,
+            started = SharingStarted.WhileSubscribed(2_000),
+            initialValue = runBlocking { _goalGaugeDietLabelSizePercent.first() },
+        )
+
     private val _goalGaugeCapMarkerStyle =
         settingsRepository.observe().map { it.goalGaugeCapMarkerStyle }
     val goalGaugeCapMarkerStyle: StateFlow<GoalGaugeCapMarkerStyle> =

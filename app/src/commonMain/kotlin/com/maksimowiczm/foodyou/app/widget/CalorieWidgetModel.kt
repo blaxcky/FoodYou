@@ -7,6 +7,7 @@ import com.maksimowiczm.foodyou.app.ui.home.goals.optimizedEnergyGoalKcal
 import com.maksimowiczm.foodyou.app.ui.home.goals.roundedEnergyKcal
 import com.maksimowiczm.foodyou.app.ui.home.goals.roundedNetEnergyKcal
 import com.maksimowiczm.foodyou.app.ui.home.goals.roundedRemainingEnergyKcal
+import com.maksimowiczm.foodyou.settings.domain.entity.DEFAULT_GOAL_GAUGE_DIET_LABEL_SIZE_PERCENT
 import com.maksimowiczm.foodyou.settings.domain.entity.DEFAULT_GOAL_GAUGE_MARKER_GAP_DEGREES
 import com.maksimowiczm.foodyou.settings.domain.entity.GoalGaugeCapMarkerStyle
 import kotlinx.datetime.LocalDate
@@ -28,6 +29,8 @@ internal data class CalorieWidgetModel(
     val optimizedGoalEnabled: Boolean = true,
     /** The least distance between goal markers on the gauge's ring, set for the widget alone. */
     val markerGapDegrees: Int = DEFAULT_GOAL_GAUGE_MARKER_GAP_DEGREES,
+    /** The size of the diet goal's label in the gauge's opening, set for the widget alone. */
+    val dietLabelSizePercent: Int = DEFAULT_GOAL_GAUGE_DIET_LABEL_SIZE_PERCENT,
     /** How a goal off the gauge's ring is marked on its end cap, as on the goals card. */
     val capMarkerStyle: GoalGaugeCapMarkerStyle = GoalGaugeCapMarkerStyle.Teardrop,
 )
@@ -47,6 +50,7 @@ internal fun calorieWidgetModel(
     maxEnergyDeficitKcal: Double? = null,
     minEnergyDeficitKcal: Double? = null,
     markerGapDegrees: Int = DEFAULT_GOAL_GAUGE_MARKER_GAP_DEGREES,
+    dietLabelSizePercent: Int = DEFAULT_GOAL_GAUGE_DIET_LABEL_SIZE_PERCENT,
     capMarkerStyle: GoalGaugeCapMarkerStyle = GoalGaugeCapMarkerStyle.Teardrop,
 ): CalorieWidgetModel {
     val netEnergyKcal = roundedNetEnergyKcal(eatenKcal, burnedKcal)
@@ -107,6 +111,7 @@ internal fun calorieWidgetModel(
             dietGoal?.takeIf { showDiet }?.let { roundedRemainingEnergyKcal(it, netEnergyKcal) },
         optimizedGoalEnabled = optimizedGoalEnabled,
         markerGapDegrees = markerGapDegrees,
+        dietLabelSizePercent = dietLabelSizePercent,
         capMarkerStyle = capMarkerStyle,
     )
 }

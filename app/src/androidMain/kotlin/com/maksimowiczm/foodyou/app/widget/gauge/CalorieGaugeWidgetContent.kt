@@ -38,6 +38,7 @@ import androidx.glance.unit.ColorProvider
 import com.maksimowiczm.foodyou.R
 import com.maksimowiczm.foodyou.app.infrastructure.android.barcodeScanIntent
 import com.maksimowiczm.foodyou.app.infrastructure.android.quickCaptureCameraIntent
+import com.maksimowiczm.foodyou.app.ui.home.goals.GoalZoneLabelMaxFontScale
 import com.maksimowiczm.foodyou.app.widget.CalorieWidgetModel
 import com.maksimowiczm.foodyou.app.widget.calorieWidgetLaunchIntent
 import com.maksimowiczm.foodyou.app.widget.formatWidgetNumber
@@ -49,12 +50,17 @@ import kotlin.math.abs
 internal fun CalorieGaugeWidgetContent(model: CalorieWidgetModel) {
     val context = LocalContext.current
     val gauge = calorieGauge(model)
+    val fontScale = context.resources.configuration.fontScale
+    // As on the card, a very large font needs the ring's room for its center value.
+    val openingLabel = gauge.openingZone != null && fontScale <= GoalZoneLabelMaxFontScale
     val spec =
         calorieGaugeLayoutSpec(
             size = LocalSize.current,
-            fontScale = context.resources.configuration.fontScale,
-            showLegend = gauge.zones.isNotEmpty(),
+            fontScale = fontScale,
+            showLegend = gauge.zones.isNotEmpty() && !openingLabel,
             capBrackets = gauge.capBrackets,
+            openingLabelScale =
+                if (openingLabel) model.dietLabelSizePercent / 100f else null,
         )
 
     Box(
@@ -143,10 +149,15 @@ private fun GlanceModifier.ringSideGap(start: Boolean): GlanceModifier =
 
 @Composable
 private fun Gauge(context: Context, gauge: CalorieGauge, spec: CalorieGaugeLayoutSpec) {
+    val normal = goalDescription(context, R.string.widget_calories_normal, gauge.remainingKcal)
+    // The label in the ring's opening is part of the bitmap, so the ring reads it out as well.
+    val diet =
+        gauge.openingZone
+            ?.takeIf { spec.openingLabelScale != null }
+            ?.let { goalDescription(context, R.string.widget_calories_diet, it.remainingKcal) }
     Image(
         provider = ImageProvider(CalorieGaugeRenderer.render(context, spec, gauge)),
-        contentDescription =
-            goalDescription(context, R.string.widget_calories_normal, gauge.remainingKcal),
+        contentDescription = listOfNotNull(normal, diet).joinToString(", "),
         contentScale = ContentScale.FillBounds,
         modifier = GlanceModifier.size(spec.gaugeWidth, spec.gaugeHeight),
     )

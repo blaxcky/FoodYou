@@ -113,7 +113,7 @@ class GoalsCardScreenshotTest {
     fun settingsOptimizedGoalTurnedOff() {
         captureRoboImage(
             filePath = "GoalsCardScreenshotTest.settings-optimized-off.png",
-            roborazziComposeOptions = goalsCardOptions(width = 414, height = 1700),
+            roborazziComposeOptions = goalsCardOptions(width = 414, height = 1980),
         ) {
             EnergyFormatterProvider(EnergyFormatter.kilocalories) {
                 MaterialTheme {
@@ -701,6 +701,8 @@ class GoalsCardScreenshotTest {
                     ),
                 "small-thick-ring" to
                     DietOnlyFixture.copy(gaugeSizePercent = 80, gaugeStrokeWidthPercent = 200),
+                "label-70" to DietOnlyFixture.copy(dietLabelSizePercent = 70),
+                "label-150" to DietOnlyFixture.copy(dietLabelSizePercent = 150),
             )
         states.forEach { (name, fixture) ->
             captureGoalsCard(
@@ -1013,6 +1015,7 @@ class GoalsCardScreenshotTest {
                             onLongClick = {},
                             gaugeSizePercent = fixture.gaugeSizePercent,
                             gaugeStrokeWidthPercent = fixture.gaugeStrokeWidthPercent,
+                            dietLabelSizePercent = fixture.dietLabelSizePercent,
                             modifier = Modifier.padding(horizontal = 12.dp).fillMaxWidth(),
                         )
                     }
@@ -1078,6 +1081,7 @@ class GoalsCardScreenshotTest {
         val todayRemainingEnergy: Int? = null,
         val gaugeSizePercent: Int = 100,
         val gaugeStrokeWidthPercent: Int = 100,
+        val dietLabelSizePercent: Int = 100,
     )
 
     private companion object {

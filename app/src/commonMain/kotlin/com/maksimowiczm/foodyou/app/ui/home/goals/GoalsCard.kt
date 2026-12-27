@@ -71,6 +71,7 @@ import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.em
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.maksimowiczm.foodyou.app.ui.common.utility.LocalEnergyFormatter
@@ -78,6 +79,7 @@ import com.maksimowiczm.foodyou.app.ui.home.shared.FoodYouHomeCard
 import com.maksimowiczm.foodyou.app.ui.home.shared.HomeState
 import com.maksimowiczm.foodyou.common.compose.extension.toDp
 import com.maksimowiczm.foodyou.common.compose.utility.LocalDateFormatter
+import com.maksimowiczm.foodyou.settings.domain.entity.DEFAULT_GOAL_GAUGE_DIET_LABEL_SIZE_PERCENT
 import com.maksimowiczm.foodyou.settings.domain.entity.DEFAULT_GOAL_GAUGE_MARKER_GAP_DEGREES
 import com.maksimowiczm.foodyou.settings.domain.entity.DEFAULT_GOAL_GAUGE_SIZE_PERCENT
 import com.maksimowiczm.foodyou.settings.domain.entity.GoalGaugeCapMarkerStyle
@@ -157,10 +159,10 @@ private val OptimizedGoalAccentColor = GoalsProgressColor
 internal val DietGoalAccentColor = Color(0xFFC98A00)
 
 /** The diet goal's label in the ring's opening, and its colors once the goal is exceeded. */
-private val DietGoalLabelColor = Color(0xFFFFF0CC)
-private val DietGoalLabelTextColor = Color(0xFF7F5600)
-private val DietGoalLabelExceededColor = Color(0xFFFCE8E6)
-private val DietGoalLabelExceededTextColor = Color(0xFFA51818)
+internal val DietGoalLabelColor = Color(0xFFFFF0CC)
+internal val DietGoalLabelTextColor = Color(0xFF7F5600)
+internal val DietGoalLabelExceededColor = Color(0xFFFCE8E6)
+internal val DietGoalLabelExceededTextColor = Color(0xFFA51818)
 
 /** The ring section up to the Optimized goal; much lighter than the deep-blue Normal section. */
 internal val OptimizedGoalZoneColor = Color(0xFF4FA9DB)
@@ -214,6 +216,8 @@ internal fun GoalsCard(
         viewModel.goalGaugeStrokeWidthPercent.collectAsStateWithLifecycle().value
     val gaugeMarkerGapDegrees =
         viewModel.goalGaugeMarkerGapDegrees.collectAsStateWithLifecycle().value
+    val dietLabelSizePercent =
+        viewModel.goalGaugeDietLabelSizePercent.collectAsStateWithLifecycle().value
     val capMarkerStyle = viewModel.goalGaugeCapMarkerStyle.collectAsStateWithLifecycle().value
 
     var showTodayGoalDialog by remember { mutableStateOf(false) }
@@ -254,6 +258,7 @@ internal fun GoalsCard(
                 onSelectGoalDisplayMode = { viewModel.setGoalDisplayMode(it.toSettingsGoalDisplayMode()) },
                 gaugeSizePercent = gaugeSizePercent,
                 gaugeStrokeWidthPercent = gaugeStrokeWidthPercent,
+                dietLabelSizePercent = dietLabelSizePercent,
                 gaugeMarkerGapDegrees = gaugeMarkerGapDegrees,
                 modifier = modifier,
             )
@@ -344,6 +349,7 @@ internal fun GoalsCard(
     onSelectGoalDisplayMode: (GoalDisplayMode) -> Unit = {},
     gaugeSizePercent: Int = DEFAULT_GOAL_GAUGE_SIZE_PERCENT,
     gaugeStrokeWidthPercent: Int = DEFAULT_GOAL_GAUGE_STROKE_WIDTH_PERCENT,
+    dietLabelSizePercent: Int = DEFAULT_GOAL_GAUGE_DIET_LABEL_SIZE_PERCENT,
     gaugeMarkerGapDegrees: Int = DEFAULT_GOAL_GAUGE_MARKER_GAP_DEGREES,
     modifier: Modifier = Modifier,
 ) {
@@ -426,6 +432,7 @@ internal fun GoalsCard(
             onLongClick = onLongClick,
             gaugeSizePercent = gaugeSizePercent,
             gaugeStrokeWidthPercent = gaugeStrokeWidthPercent,
+            dietLabelSizePercent = dietLabelSizePercent,
             gaugeMarkerGapDegrees = gaugeMarkerGapDegrees,
             modifier = Modifier.fillMaxWidth(),
         ) {
@@ -1392,6 +1399,7 @@ private fun CaloriesOverview(
     onLongClick: () -> Unit,
     gaugeSizePercent: Int,
     gaugeStrokeWidthPercent: Int,
+    dietLabelSizePercent: Int,
     gaugeMarkerGapDegrees: Int,
     modifier: Modifier = Modifier,
     footer: @Composable () -> Unit = {},
@@ -1438,6 +1446,7 @@ private fun CaloriesOverview(
         onLongClick = onLongClick,
         gaugeSizePercent = gaugeSizePercent,
         gaugeStrokeWidthPercent = gaugeStrokeWidthPercent,
+        dietLabelSizePercent = dietLabelSizePercent,
         modifier = modifier,
         footer = footer,
     )
@@ -1570,10 +1579,11 @@ private fun goalZoneTexts(zone: GaugeGoalZone): GoalZoneTexts {
 
 /**
  * The Diet goal's remaining energy as a small label in the ring's open bottom, for when it is the
- * only supplemental goal. An exceeded goal's excess reads "+250" on red.
+ * only supplemental goal. An exceeded goal's excess reads "+250" on red. [scale] sizes the label up
+ * to the opening's width.
  */
 @Composable
-private fun GoalZoneOpeningLabel(zone: GaugeGoalZone) {
+private fun GoalZoneOpeningLabel(zone: GaugeGoalZone, scale: Float) {
     val texts = goalZoneTexts(zone)
     val textColor = if (zone.exceeded) DietGoalLabelExceededTextColor else DietGoalLabelTextColor
     BasicText(
@@ -1589,27 +1599,28 @@ private fun GoalZoneOpeningLabel(zone: GaugeGoalZone) {
                     if (zone.exceeded) DietGoalLabelExceededColor else DietGoalLabelColor,
                     CircleShape,
                 )
-                .padding(horizontal = 8.dp, vertical = 2.dp),
+                .padding(horizontal = 8.dp * scale, vertical = 2.dp * scale),
         style =
             MaterialTheme.typography.labelMedium.copy(
                 color = textColor,
                 fontFamily = interNumberFontFamily(),
                 fontWeight = FontWeight.Normal,
-                lineHeight = 15.sp,
+                // Relative, so the label's height follows a text shrunk to the opening.
+                lineHeight = 1.36.em,
                 letterSpacing = 0.sp,
             ),
         maxLines = 1,
         softWrap = false,
         autoSize =
             TextAutoSize.StepBased(
-                minFontSize = 8.sp,
-                maxFontSize = GoalZoneLabelTextSize,
+                minFontSize = 7.sp,
+                maxFontSize = GoalZoneLabelTextSize * scale,
                 stepSize = 0.5.sp,
             ),
     )
 }
 
-private val GoalZoneLabelTextSize = 11.sp
+internal val GoalZoneLabelTextSize = 11.sp
 
 @Composable
 private fun GoalZoneLegendItem(zone: GaugeGoalZone) {
@@ -1672,6 +1683,7 @@ private fun CaloriesOverviewPageCard(
     onLongClick: () -> Unit,
     gaugeSizePercent: Int,
     gaugeStrokeWidthPercent: Int,
+    dietLabelSizePercent: Int,
     modifier: Modifier = Modifier,
     footer: @Composable () -> Unit = {},
 ) {
@@ -1710,6 +1722,7 @@ private fun CaloriesOverviewPageCard(
                     onTodayEnergyGoalClick = onTodayEnergyGoalClick,
                     gaugeSizePercent = gaugeSizePercent,
                     gaugeStrokeWidthPercent = gaugeStrokeWidthPercent,
+                    dietLabelSizePercent = dietLabelSizePercent,
                     modifier = Modifier.fillMaxWidth(),
                     footer = footer,
                 )
@@ -1732,6 +1745,7 @@ private fun CaloriesOverviewPage(
     onTodayEnergyGoalClick: () -> Unit = {},
     gaugeSizePercent: Int,
     gaugeStrokeWidthPercent: Int,
+    dietLabelSizePercent: Int,
     modifier: Modifier = Modifier,
     footer: @Composable () -> Unit = {},
 ) {
@@ -1807,6 +1821,7 @@ private fun CaloriesOverviewPage(
                         progressColor = summary.mode.accentColor(),
                         goalZones = goalZones,
                         openingZone = openingZone,
+                        openingLabelScale = dietLabelSizePercent / 100f,
                         exceeded = overflow,
                         diameter = gaugeDiameter,
                         strokeWidth = gaugeStrokeWidth,
@@ -1906,6 +1921,7 @@ private fun CaloriesOverviewPage(
                         progressColor = summary.mode.accentColor(),
                         goalZones = goalZones,
                         openingZone = openingZone,
+                        openingLabelScale = dietLabelSizePercent / 100f,
                         exceeded = overflow,
                         diameter = gaugeDiameter,
                         strokeWidth = gaugeStrokeWidth,
@@ -2423,6 +2439,7 @@ private fun GaugeMetric(
     modifier: Modifier = Modifier,
     goalZones: List<GaugeGoalZone> = emptyList(),
     openingZone: GaugeGoalZone? = null,
+    openingLabelScale: Float = 1f,
     supportingLabel: String? = null,
     supportingText: String? = null,
     supportingColor: Color = GoalsMutedTextColor,
@@ -2514,7 +2531,7 @@ private fun GaugeMetric(
                         ),
                 contentAlignment = Alignment.Center,
             ) {
-                GoalZoneOpeningLabel(openingZone)
+                GoalZoneOpeningLabel(openingZone, openingLabelScale)
             }
         }
     }
@@ -2528,10 +2545,10 @@ private val GoalZoneLegendGap = 11.dp
 
 /** The label between the ring's end caps: its distance from their markers and its slot. */
 private val GoalZoneLabelClearance = 5.dp
-private val GoalZoneLabelSlotHeight = 28.dp
+private val GoalZoneLabelSlotHeight = 44.dp
 
 /** Above this font scale the center's texts need the room of the label in the ring's opening. */
-private const val GoalZoneLabelMaxFontScale = 1.3f
+internal const val GoalZoneLabelMaxFontScale = 1.3f
 
 /** How far the ring's end caps lie from its center, both sideways and down. */
 private fun gaugeCapOffset(diameter: Dp): Dp = diameter / 2 * sin(45f * PI.toFloat() / 180f)

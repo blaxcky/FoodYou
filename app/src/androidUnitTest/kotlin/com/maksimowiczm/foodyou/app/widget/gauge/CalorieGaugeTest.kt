@@ -46,6 +46,28 @@ class CalorieGaugeTest {
     }
 
     @Test
+    fun theDietGoalSitsInTheOpeningOnlyWithoutTheOptimizedGoal() {
+        val dietOnly = model(dietGoalKcal = 1600)
+
+        assertEquals(null, calorieGauge(dietOnly).openingZone)
+        assertEquals(
+            CalorieGaugeZoneKind.Diet,
+            calorieGauge(dietOnly.copy(optimizedGoalEnabled = false)).openingZone?.kind,
+        )
+    }
+
+    @Test
+    fun theOpeningLabelStaysWithinTheRow() {
+        for (labelScale in listOf(0.7f, 1f, 1.5f)) {
+            val size = DpSize(320.dp, 180.dp)
+            val spec = calorieGaugeLayoutSpec(size, openingLabelScale = labelScale)
+
+            assertEquals(0.dp, spec.legendHeight)
+            assertTrue(spec.gaugeHeight <= spec.rowHeight + 0.01.dp, "${spec.gaugeHeight}")
+        }
+    }
+
+    @Test
     fun aGoalAtTheNormalGoalAndMissingGoalsAreLeftOut() {
         val gauge = calorieGauge(model(optimizedGoalKcal = 2100, dietGoalKcal = null))
 

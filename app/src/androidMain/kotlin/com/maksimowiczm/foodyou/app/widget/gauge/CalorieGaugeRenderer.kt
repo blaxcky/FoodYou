@@ -18,6 +18,11 @@ import androidx.compose.ui.unit.TextUnit
 import androidx.compose.ui.unit.dp
 import com.maksimowiczm.foodyou.R
 import com.maksimowiczm.foodyou.app.ui.home.goals.DietGoalAccentColor
+import com.maksimowiczm.foodyou.app.ui.home.goals.DietGoalLabelColor
+import com.maksimowiczm.foodyou.app.ui.home.goals.DietGoalLabelExceededColor
+import com.maksimowiczm.foodyou.app.ui.home.goals.DietGoalLabelExceededTextColor
+import com.maksimowiczm.foodyou.app.ui.home.goals.DietGoalLabelTextColor
+import com.maksimowiczm.foodyou.app.ui.home.goals.GoalZoneLabelTextSize
 import com.maksimowiczm.foodyou.app.ui.home.goals.GoalsCardColor
 import com.maksimowiczm.foodyou.app.ui.home.goals.GoalsErrorColor
 import com.maksimowiczm.foodyou.app.ui.home.goals.GoalsMutedTextColor
@@ -38,8 +43,8 @@ import kotlin.math.sin
 /**
  * Draws the ring of the home screen's goals card into one bitmap: its goal markers, the dotted
  * track with the dots of goals off the ring, and the normal goal's remaining energy in its center.
- * Glance cannot place text freely, so the center value is drawn too. The goal values themselves
- * are a Glance row under the ring. The widget always uses the card's light palette, so the colors
+ * Glance cannot place text freely, so the center value is drawn too, as is the Diet goal's label in
+ * the ring's opening. Two goal values are a Glance row under the ring. The widget always uses the card's light palette, so the colors
  * are drawn directly.
  */
 internal object CalorieGaugeRenderer {
@@ -81,6 +86,7 @@ internal object CalorieGaugeRenderer {
             zones.forEach { drawMarker(gaugeAngle(it.fraction.coerceIn(0f, 1f)), it.kind.color()) }
             drawCapGoals(gauge)
             drawCenterLabel(gauge)
+            drawOpeningLabel(gauge)
         }
 
         /** Above the goal the whole ring turns red instead of eating back into the progress. */
@@ -202,6 +208,47 @@ internal object CalorieGaugeRenderer {
             drawCentered(label, labelPaint, top + valueHeight + labelHeight / 2f)
         }
 
+        /**
+         * The Diet goal's remaining energy as a small label between the ring's end caps, as on the
+         * card; an exceeded goal's excess reads "+250" on red. A label too wide for the opening is
+         * drawn smaller.
+         */
+        private fun drawOpeningLabel(gauge: CalorieGauge) {
+            val zone = gauge.openingZone ?: return
+            val labelScale = spec.openingLabelScale ?: return
+            val color =
+                if (zone.exceeded) DietGoalLabelExceededTextColor else DietGoalLabelTextColor
+            val textSize = GoalZoneLabelTextSize * labelScale
+            val namePaint = textPaint(color, 400, textSize)
+            val valuePaint = textPaint(color, 600, textSize)
+            val name = context.getString(R.string.widget_calories_diet) + " "
+            val number = context.formatWidgetNumber(abs(zone.remainingKcal))
+            val value = if (zone.exceeded) "+$number" else number
+            val padding = OpeningLabelPadding.px() * labelScale
+            val room = (spec.openingWidth - OpeningLabelClearance * 2).px()
+            val wanted = namePaint.measureText(name) + valuePaint.measureText(value) + padding * 2f
+            val fit = min(1f, room / wanted)
+            namePaint.textSize *= fit
+            valuePaint.textSize *= fit
+            val nameWidth = namePaint.measureText(name)
+            val width = nameWidth + valuePaint.measureText(value) + padding * fit * 2f
+            val height =
+                openingLabelHeight(namePaint.textSize / scale, labelScale * fit).px()
+            val middleY = point(gaugeAngle(0f)).second
+            val left = centerX - width / 2f
+            canvas.drawRoundRect(
+                RectF(left, middleY - height / 2f, left + width, middleY + height / 2f),
+                height / 2f,
+                height / 2f,
+                fillPaint(if (zone.exceeded) DietGoalLabelExceededColor else DietGoalLabelColor),
+            )
+            val metrics = namePaint.fontMetrics
+            val baseline = middleY - (metrics.ascent + metrics.descent) / 2f
+            val textLeft = left + padding * fit
+            canvas.drawText(name, textLeft, baseline, namePaint)
+            canvas.drawText(value, textLeft + nameWidth, baseline, valuePaint)
+        }
+
         private fun drawCentered(text: String, paint: Paint, middleY: Float) {
             val metrics = paint.fontMetrics
             val baseline = middleY - (metrics.ascent + metrics.descent) / 2f
@@ -268,6 +315,10 @@ internal object CalorieGaugeRenderer {
 
 /** Room kept between the ring's inner edge and the center value's widest line. */
 private val CenterLabelPadding = 4.dp
+
+/** The opening's label: room beside its text, and its distance from the end caps' markers. */
+private val OpeningLabelPadding = 7.dp
+private val OpeningLabelClearance = 3.dp
 
 /** The ring starts bottom left at 135° and sweeps 270° clockwise to the bottom right. */
 private fun gaugeAngle(fraction: Float): Float = 135f + 270f * fraction

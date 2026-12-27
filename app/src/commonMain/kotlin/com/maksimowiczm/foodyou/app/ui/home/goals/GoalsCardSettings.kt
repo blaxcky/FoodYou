@@ -30,8 +30,11 @@ import com.maksimowiczm.foodyou.app.ui.common.component.ArrowBackIconButton
 import com.maksimowiczm.foodyou.common.domain.date.DateProvider
 import com.maksimowiczm.foodyou.common.domain.userpreferences.UserPreferencesRepository
 import com.maksimowiczm.foodyou.app.widget.updateCalorieWidgetValues
+import com.maksimowiczm.foodyou.settings.domain.entity.DEFAULT_GOAL_GAUGE_DIET_LABEL_SIZE_PERCENT
 import com.maksimowiczm.foodyou.settings.domain.entity.DEFAULT_GOAL_GAUGE_MARKER_GAP_DEGREES
 import com.maksimowiczm.foodyou.settings.domain.entity.DEFAULT_GOAL_GAUGE_STROKE_WIDTH_PERCENT
+import com.maksimowiczm.foodyou.settings.domain.entity.GOAL_GAUGE_DIET_LABEL_SIZE_PERCENT_RANGE
+import com.maksimowiczm.foodyou.settings.domain.entity.GOAL_GAUGE_DIET_LABEL_SIZE_PERCENT_STEP
 import com.maksimowiczm.foodyou.settings.domain.entity.GOAL_GAUGE_MARKER_GAP_DEGREES_RANGE
 import com.maksimowiczm.foodyou.settings.domain.entity.GOAL_GAUGE_MARKER_GAP_DEGREES_STEP
 import com.maksimowiczm.foodyou.settings.domain.entity.GOAL_GAUGE_SIZE_PERCENT_RANGE
@@ -117,6 +120,17 @@ internal fun GoalsCardSettings(
                     updateCalorieWidgetValues()
                 }
             },
+            dietLabelSizePercent = current.goalGaugeDietLabelSizePercent,
+            onDietLabelSizeChange = { percent ->
+                scope.launch { repository.update { copy(goalGaugeDietLabelSizePercent = percent) } }
+            },
+            widgetDietLabelSizePercent = current.widgetGaugeDietLabelSizePercent,
+            onWidgetDietLabelSizeChange = { percent ->
+                scope.launch {
+                    repository.update { copy(widgetGaugeDietLabelSizePercent = percent) }
+                    updateCalorieWidgetValues()
+                }
+            },
             capMarkerStyle = current.goalGaugeCapMarkerStyle,
             onCapMarkerStyleChange = { style ->
                 scope.launch {
@@ -151,6 +165,10 @@ internal fun GoalsCardSettingsContent(
     onGaugeMarkerGapChange: (Int) -> Unit = {},
     widgetGaugeMarkerGapDegrees: Int = DEFAULT_GOAL_GAUGE_MARKER_GAP_DEGREES,
     onWidgetGaugeMarkerGapChange: (Int) -> Unit = {},
+    dietLabelSizePercent: Int = DEFAULT_GOAL_GAUGE_DIET_LABEL_SIZE_PERCENT,
+    onDietLabelSizeChange: (Int) -> Unit = {},
+    widgetDietLabelSizePercent: Int = DEFAULT_GOAL_GAUGE_DIET_LABEL_SIZE_PERCENT,
+    onWidgetDietLabelSizeChange: (Int) -> Unit = {},
     capMarkerStyle: GoalGaugeCapMarkerStyle = GoalGaugeCapMarkerStyle.Teardrop,
     onCapMarkerStyleChange: (GoalGaugeCapMarkerStyle) -> Unit = {},
     modifier: Modifier = Modifier,
@@ -167,6 +185,11 @@ internal fun GoalsCardSettingsContent(
     var draggedWidgetGaugeMarkerGapDegrees by remember { mutableStateOf<Int?>(null) }
     val shownWidgetGaugeMarkerGapDegrees =
         draggedWidgetGaugeMarkerGapDegrees ?: widgetGaugeMarkerGapDegrees
+    var draggedDietLabelSizePercent by remember { mutableStateOf<Int?>(null) }
+    val previewDietLabelSizePercent = draggedDietLabelSizePercent ?: dietLabelSizePercent
+    var draggedWidgetDietLabelSizePercent by remember { mutableStateOf<Int?>(null) }
+    val shownWidgetDietLabelSizePercent =
+        draggedWidgetDietLabelSizePercent ?: widgetDietLabelSizePercent
     val scrollBehavior = TopAppBarDefaults.exitUntilCollapsedScrollBehavior()
 
     Scaffold(
@@ -217,6 +240,7 @@ internal fun GoalsCardSettingsContent(
                             onLongClick = {},
                             gaugeSizePercent = previewGaugeSizePercent,
                             gaugeStrokeWidthPercent = previewGaugeStrokeWidthPercent,
+                            dietLabelSizePercent = previewDietLabelSizePercent,
                             gaugeMarkerGapDegrees = previewGaugeMarkerGapDegrees,
                             modifier = Modifier.padding(16.dp),
                         )
@@ -284,6 +308,39 @@ internal fun GoalsCardSettingsContent(
                         draggedWidgetGaugeMarkerGapDegrees = null
                     },
                 )
+            }
+            // The diet value only sits in the ring's opening without the Optimized goal.
+            if (!optimizedGoalEnabled) {
+                item {
+                    GaugeSliderSetting(
+                        title = stringResource(Res.string.goal_gauge_diet_label_size_title),
+                        description = stringResource(Res.string.goal_gauge_diet_label_size_description),
+                        value = previewDietLabelSizePercent,
+                        valueText = "$previewDietLabelSizePercent %",
+                        range = GOAL_GAUGE_DIET_LABEL_SIZE_PERCENT_RANGE,
+                        step = GOAL_GAUGE_DIET_LABEL_SIZE_PERCENT_STEP,
+                        onDrag = { draggedDietLabelSizePercent = it },
+                        onDragFinished = {
+                            draggedDietLabelSizePercent?.let(onDietLabelSizeChange)
+                            draggedDietLabelSizePercent = null
+                        },
+                    )
+                }
+                item {
+                    GaugeSliderSetting(
+                        title = stringResource(Res.string.widget_gauge_diet_label_size_title),
+                        description = stringResource(Res.string.widget_gauge_diet_label_size_description),
+                        value = shownWidgetDietLabelSizePercent,
+                        valueText = "$shownWidgetDietLabelSizePercent %",
+                        range = GOAL_GAUGE_DIET_LABEL_SIZE_PERCENT_RANGE,
+                        step = GOAL_GAUGE_DIET_LABEL_SIZE_PERCENT_STEP,
+                        onDrag = { draggedWidgetDietLabelSizePercent = it },
+                        onDragFinished = {
+                            draggedWidgetDietLabelSizePercent?.let(onWidgetDietLabelSizeChange)
+                            draggedWidgetDietLabelSizePercent = null
+                        },
+                    )
+                }
             }
             item {
                 CapMarkerStyleSetting(style = capMarkerStyle, onChange = onCapMarkerStyleChange)

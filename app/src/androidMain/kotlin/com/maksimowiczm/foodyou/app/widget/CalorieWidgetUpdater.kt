@@ -121,6 +121,7 @@ internal class CalorieWidgetUpdater(
             maxEnergyDeficitKcal = settings.maxEnergyDeficitKcal,
             minEnergyDeficitKcal = settings.minEnergyDeficitKcal,
             markerGapDegrees = settings.widgetGaugeMarkerGapDegrees,
+            dietLabelSizePercent = settings.widgetGaugeDietLabelSizePercent,
             capMarkerStyle = settings.goalGaugeCapMarkerStyle,
         )
     }

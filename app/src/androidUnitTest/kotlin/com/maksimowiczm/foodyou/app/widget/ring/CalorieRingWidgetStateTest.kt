@@ -22,6 +22,7 @@ class CalorieRingWidgetStateTest {
                 baseGoalKcal = 2100.0,
                 dietEnergyDeficitKcal = 500.0,
                 previousDays = emptyList(),
+                dietLabelSizePercent = 130,
                 capMarkerStyle = GoalGaugeCapMarkerStyle.Diamond,
             )
 

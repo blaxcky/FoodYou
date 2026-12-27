@@ -55,6 +55,22 @@ class CalorieGaugeWidgetScreenshotTest {
     @Test fun cellNoDiet() = capture("cell", 320, 180, case = "no-diet", model = noDiet())
     @Test fun cellNoZones() = capture("cell", 320, 180, case = "no-zones", model = noZones())
 
+    /** Without the Optimized goal the Diet goal's value sits in the ring's opening. */
+    @Test
+    fun dietInRing() {
+        capture("cell", 320, 180, case = "diet-in-ring", model = dietOnly())
+        capture("cell", 320, 180, case = "diet-in-ring-exceeded", model = dietOnly(1169))
+        capture("cell", 320, 180, case = "diet-in-ring-70", model = dietOnly(labelSize = 70))
+        capture("cell", 320, 180, case = "diet-in-ring-150", model = dietOnly(labelSize = 150))
+        capture("flat", 320, 130, case = "diet-in-ring", model = dietOnly())
+        capture("min", 250, 130, case = "diet-in-ring", model = dietOnly(eatenKcal = 0))
+        capture("roomy", 330, 200, case = "diet-in-ring", model = dietOnly(eatenKcal = 0))
+    }
+
+    @Test
+    fun dietInRingLargeFont() =
+        capture("cell", 320, 180, case = "diet-in-ring-large-font", model = dietOnly(), fontScale = 1.3f)
+
     /** The diet budget is used up: its marker sits on the ring's start cap. */
     @Test fun cellBudgetUsedUp() = capture("cell", 320, 180, case = "budget-used-up", model = budgetUsedUp())
 
@@ -185,6 +201,10 @@ class CalorieGaugeWidgetScreenshotTest {
     private fun farOverflow() = model(eatenKcal = 4725, burnedKcal = 173, steps = 4_315)
 
     private fun noDiet() = model(eatenKcal = 1169, burnedKcal = 80, dietGoalKcal = null)
+
+    private fun dietOnly(eatenKcal: Int = 420, labelSize: Int = 100) =
+        model(eatenKcal, burnedKcal = 0, optimizedGoalKcal = null, dietGoalKcal = 1100)
+            .copy(optimizedGoalEnabled = false, dietLabelSizePercent = labelSize)
 
     private fun budgetUsedUp() =
         model(eatenKcal = 1169, burnedKcal = 80, optimizedGoalKcal = 1935, dietGoalKcal = -240)

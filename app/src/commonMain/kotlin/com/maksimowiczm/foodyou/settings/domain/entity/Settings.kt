@@ -79,6 +79,10 @@ data class Settings(
     val goalGaugeMarkerGapDegrees: Int = DEFAULT_GOAL_GAUGE_MARKER_GAP_DEGREES,
     /** The same distance on the gauge widget's ring, set apart since the widget is laid out apart. */
     val widgetGaugeMarkerGapDegrees: Int = DEFAULT_GOAL_GAUGE_MARKER_GAP_DEGREES,
+    /** The diet goal's label in the calorie ring's opening, in percent of its normal size. */
+    val goalGaugeDietLabelSizePercent: Int = DEFAULT_GOAL_GAUGE_DIET_LABEL_SIZE_PERCENT,
+    /** The same label's size on the gauge widget, set apart since the widget is smaller. */
+    val widgetGaugeDietLabelSizePercent: Int = DEFAULT_GOAL_GAUGE_DIET_LABEL_SIZE_PERCENT,
     /** How a goal off the calorie ring is marked on the ring's end cap, on the card and widget. */
     val goalGaugeCapMarkerStyle: GoalGaugeCapMarkerStyle = GoalGaugeCapMarkerStyle.Teardrop,
     /** Whether a day's calorie goal is adjusted so the week's goal can still be met. */
@@ -156,6 +160,12 @@ const val DEFAULT_GOAL_GAUGE_MARKER_GAP_DEGREES = 20
 val GOAL_GAUGE_MARKER_GAP_DEGREES_RANGE = 0..45
 
 const val GOAL_GAUGE_MARKER_GAP_DEGREES_STEP = 5
+
+const val DEFAULT_GOAL_GAUGE_DIET_LABEL_SIZE_PERCENT = 100
+
+val GOAL_GAUGE_DIET_LABEL_SIZE_PERCENT_RANGE = 70..150
+
+const val GOAL_GAUGE_DIET_LABEL_SIZE_PERCENT_STEP = 10
 
 data class LockedDaySurplus(val date: LocalDate, val surplusKcal: Double)
 

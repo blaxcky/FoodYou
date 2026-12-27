@@ -461,6 +461,20 @@ class DataStoreSettingsRepositoryTest {
     }
 
     @Test
+    fun dietLabelSizesDefaultTo100AndRoundTripWithinTheirRange() = runTest {
+        val repository = DataStoreSettingsRepository(InMemoryPreferencesDataStore())
+
+        assertEquals(100, repository.observe().first().goalGaugeDietLabelSizePercent)
+        assertEquals(100, repository.observe().first().widgetGaugeDietLabelSizePercent)
+
+        repository.update {
+            copy(goalGaugeDietLabelSizePercent = 130, widgetGaugeDietLabelSizePercent = 500)
+        }
+        assertEquals(130, repository.observe().first().goalGaugeDietLabelSizePercent)
+        assertEquals(150, repository.observe().first().widgetGaugeDietLabelSizePercent)
+    }
+
+    @Test
     fun weeklyGoalBalancingDefaultsToEnabledAndRoundTripsThroughDataStore() = runTest {
         val repository = DataStoreSettingsRepository(InMemoryPreferencesDataStore())
 

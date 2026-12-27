@@ -5,6 +5,7 @@ import androidx.compose.ui.unit.DpSize
 import androidx.compose.ui.unit.TextUnit
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.maksimowiczm.foodyou.app.ui.home.goals.GoalZoneLabelTextSize
 import kotlin.math.sqrt
 
 /** Layout parameters derived from the widget's actual size so the ring fills the cell. */
@@ -17,7 +18,12 @@ internal data class CalorieGaugeLayoutSpec(
     val stroke: Dp,
     val markerRadius: Dp,
     val markerDotRadius: Dp,
-    /** Room below the ring's end markers for brackets closing around its caps. */
+    /**
+     * The Diet goal's label in the ring's opening, or null when its value has no place there. The
+     * renderer shrinks it to the opening's width.
+     */
+    val openingLabelScale: Float? = null,
+    /** Room below the ring's end markers for brackets around its caps or the opening's label. */
     val capOverhang: Dp = 0.dp,
     /** The normal goal's remaining energy in the ring's center, and the word under it. */
     val centerValueTextSize: TextUnit,
@@ -58,6 +64,10 @@ internal data class CalorieGaugeLayoutSpec(
     val gaugeWidth: Dp
         get() = diameter + inset * 2
 
+    /** The room between the markers on the ring's end caps. */
+    val openingWidth: Dp
+        get() = diameter * (sqrt(2f) / 2f) - markerRadius * 2
+
     /** From the top of the ring down to its ends, whose markers also carry goals off the ring. */
     val gaugeHeight: Dp
         get() = inset + diameter * RingBottomFactor + inset + capOverhang
@@ -75,6 +85,13 @@ internal data class CalorieGaugeLayoutSpec(
 /** Value and label as Glance lays them out; its text views add font padding to each line. */
 private fun sideMetricBlockHeight(value: TextUnit, label: TextUnit, fontScale: Float): Dp =
     ((value.value + label.value) * SideTextLineHeightFactor * fontScale).dp
+
+/** Height of the label in the ring's opening, centered between the ring's end caps. */
+internal fun openingLabelHeight(textSizeDp: Float, scale: Float): Dp =
+    (textSizeDp * OpeningLabelLineHeightFactor).dp + OpeningLabelVerticalPadding * 2 * scale
+
+private const val OpeningLabelLineHeightFactor = 1.36f
+private val OpeningLabelVerticalPadding = 2.dp
 
 private const val SideTextLineHeightFactor = 1.45f
 
@@ -113,13 +130,15 @@ private const val GaugeWidthShare = 0.6f
 /**
  * The layout for a widget of [size]. With [showLegend] the goal values take a row under the ring,
  * which makes the ring smaller. [capBrackets] brackets closing around one of the ring's caps (see
- * `GoalGaugeCapMarkerStyle.Bracket`) reach below its end markers and need room there too.
+ * `GoalGaugeCapMarkerStyle.Bracket`) reach below its end markers and need room there too, as does
+ * the Diet goal's label in the ring's opening, sized by [openingLabelScale].
  */
 internal fun calorieGaugeLayoutSpec(
     size: DpSize,
     fontScale: Float = 1f,
     showLegend: Boolean = false,
     capBrackets: Int = 0,
+    openingLabelScale: Float? = null,
 ): CalorieGaugeLayoutSpec {
     val verticalPadding = 12.dp
     val horizontalPadding = 16.dp
@@ -143,12 +162,17 @@ internal fun calorieGaugeLayoutSpec(
     val markerRadius = if (large) 6.5.dp else 5.5.dp
     val inset = maxOf(stroke / 2, markerRadius)
     // The outermost bracket's outer edge, as drawn by drawGaugeCapMarker, past the ring's inset.
-    val capOverhang =
+    val bracketOverhang =
         if (capBrackets > 0) {
             stroke / 2 + 3.dp + 1.2.dp + 3.5.dp * (capBrackets - 1) - inset
         } else {
             0.dp
         }
+    val labelOverhang =
+        openingLabelScale?.let {
+            openingLabelHeight(GoalZoneLabelTextSize.value * it * fontScale, it) / 2 - inset
+        } ?: 0.dp
+    val capOverhang = maxOf(bracketOverhang, labelOverhang, 0.dp)
     val byHeight = (rowHeight - inset * 2 - capOverhang) / RingBottomFactor
     val byWidth = (size.width - horizontalPadding * 2) * GaugeWidthShare - inset * 2
     val diameter =
@@ -183,6 +207,7 @@ internal fun calorieGaugeLayoutSpec(
         stroke = stroke,
         markerRadius = markerRadius,
         markerDotRadius = if (large) 3.5.dp else 3.dp,
+        openingLabelScale = openingLabelScale,
         capOverhang = capOverhang,
         centerValueTextSize = if (large) 22.sp else 18.sp,
         centerLabelTextSize = if (large) 11.sp else 10.sp,

@@ -7,6 +7,7 @@ import androidx.datastore.preferences.core.intPreferencesKey
 import androidx.datastore.preferences.core.longPreferencesKey
 import androidx.datastore.preferences.core.stringPreferencesKey
 import com.maksimowiczm.foodyou.app.widget.CalorieWidgetModel
+import com.maksimowiczm.foodyou.settings.domain.entity.DEFAULT_GOAL_GAUGE_DIET_LABEL_SIZE_PERCENT
 import com.maksimowiczm.foodyou.settings.domain.entity.DEFAULT_GOAL_GAUGE_MARKER_GAP_DEGREES
 import com.maksimowiczm.foodyou.settings.domain.entity.GoalGaugeCapMarkerStyle
 import kotlinx.datetime.LocalDate
@@ -27,6 +28,7 @@ internal object CalorieRingWidgetState {
     val dietGoalKcal = intPreferencesKey("diet_goal_kcal")
     val dietLeftKcal = intPreferencesKey("diet_left_kcal")
     val markerGapDegrees = intPreferencesKey("marker_gap_degrees")
+    val dietLabelSizePercent = intPreferencesKey("diet_label_size_percent")
     val capMarkerStyle = stringPreferencesKey("cap_marker_style")
 }
 
@@ -45,6 +47,7 @@ internal fun MutablePreferences.write(model: CalorieWidgetModel) {
     setOrRemove(CalorieRingWidgetState.dietGoalKcal, model.dietGoalKcal)
     setOrRemove(CalorieRingWidgetState.dietLeftKcal, model.dietLeftKcal)
     this[CalorieRingWidgetState.markerGapDegrees] = model.markerGapDegrees
+    this[CalorieRingWidgetState.dietLabelSizePercent] = model.dietLabelSizePercent
     this[CalorieRingWidgetState.capMarkerStyle] = model.capMarkerStyle.name
 }
 
@@ -75,6 +78,9 @@ internal fun Preferences.toCalorieWidgetModel(): CalorieWidgetModel? {
         optimizedGoalEnabled = this[CalorieRingWidgetState.optimizedGoalEnabled] ?: true,
         markerGapDegrees =
             this[CalorieRingWidgetState.markerGapDegrees] ?: DEFAULT_GOAL_GAUGE_MARKER_GAP_DEGREES,
+        dietLabelSizePercent =
+            this[CalorieRingWidgetState.dietLabelSizePercent]
+                ?: DEFAULT_GOAL_GAUGE_DIET_LABEL_SIZE_PERCENT,
         capMarkerStyle =
             this[CalorieRingWidgetState.capMarkerStyle]
                 ?.let { name -> GoalGaugeCapMarkerStyle.entries.firstOrNull { it.name == name } }

@@ -13,6 +13,7 @@ import com.maksimowiczm.foodyou.common.infrastructure.datastore.set
 import com.maksimowiczm.foodyou.settings.domain.entity.AppLaunchInfo
 import com.maksimowiczm.foodyou.settings.domain.entity.DEFAULT_LOCKED_DAY_SURPLUS_KCAL
 import com.maksimowiczm.foodyou.settings.domain.entity.DEFAULT_MAX_ENERGY_DEFICIT_KCAL
+import com.maksimowiczm.foodyou.settings.domain.entity.DEFAULT_GOAL_GAUGE_DIET_LABEL_SIZE_PERCENT
 import com.maksimowiczm.foodyou.settings.domain.entity.DEFAULT_GOAL_GAUGE_MARKER_GAP_DEGREES
 import com.maksimowiczm.foodyou.settings.domain.entity.DEFAULT_GOAL_GAUGE_SIZE_PERCENT
 import com.maksimowiczm.foodyou.settings.domain.entity.DEFAULT_GOAL_GAUGE_STROKE_WIDTH_PERCENT
@@ -21,6 +22,7 @@ import com.maksimowiczm.foodyou.settings.domain.entity.EnergyFormat
 import com.maksimowiczm.foodyou.settings.domain.entity.FddbProductSyncManualFrequency
 import com.maksimowiczm.foodyou.settings.domain.entity.FddbProductSyncMode
 import com.maksimowiczm.foodyou.settings.domain.entity.FoodEntryAmountPickerStyle
+import com.maksimowiczm.foodyou.settings.domain.entity.GOAL_GAUGE_DIET_LABEL_SIZE_PERCENT_RANGE
 import com.maksimowiczm.foodyou.settings.domain.entity.GOAL_GAUGE_MARKER_GAP_DEGREES_RANGE
 import com.maksimowiczm.foodyou.settings.domain.entity.GOAL_GAUGE_SIZE_PERCENT_RANGE
 import com.maksimowiczm.foodyou.settings.domain.entity.GOAL_GAUGE_STROKE_WIDTH_PERCENT_RANGE
@@ -120,6 +122,14 @@ internal class DataStoreSettingsRepository(dataStore: DataStore<Preferences>) :
                 (this[SettingsPreferencesKeys.widgetGaugeMarkerGapDegrees]
                         ?: DEFAULT_GOAL_GAUGE_MARKER_GAP_DEGREES)
                     .coerceIn(GOAL_GAUGE_MARKER_GAP_DEGREES_RANGE),
+            goalGaugeDietLabelSizePercent =
+                (this[SettingsPreferencesKeys.goalGaugeDietLabelSizePercent]
+                        ?: DEFAULT_GOAL_GAUGE_DIET_LABEL_SIZE_PERCENT)
+                    .coerceIn(GOAL_GAUGE_DIET_LABEL_SIZE_PERCENT_RANGE),
+            widgetGaugeDietLabelSizePercent =
+                (this[SettingsPreferencesKeys.widgetGaugeDietLabelSizePercent]
+                        ?: DEFAULT_GOAL_GAUGE_DIET_LABEL_SIZE_PERCENT)
+                    .coerceIn(GOAL_GAUGE_DIET_LABEL_SIZE_PERCENT_RANGE),
             crosstrainerCalorieDiscountPercent =
                 this[SettingsPreferencesKeys.crosstrainerCalorieDiscountPercent] ?: 0.0,
             workoutStrengthDaysPerWeek =
@@ -227,6 +237,10 @@ internal class DataStoreSettingsRepository(dataStore: DataStore<Preferences>) :
             updated.goalGaugeMarkerGapDegrees.coerceIn(GOAL_GAUGE_MARKER_GAP_DEGREES_RANGE)
         this[SettingsPreferencesKeys.widgetGaugeMarkerGapDegrees] =
             updated.widgetGaugeMarkerGapDegrees.coerceIn(GOAL_GAUGE_MARKER_GAP_DEGREES_RANGE)
+        this[SettingsPreferencesKeys.goalGaugeDietLabelSizePercent] =
+            updated.goalGaugeDietLabelSizePercent.coerceIn(GOAL_GAUGE_DIET_LABEL_SIZE_PERCENT_RANGE)
+        this[SettingsPreferencesKeys.widgetGaugeDietLabelSizePercent] =
+            updated.widgetGaugeDietLabelSizePercent.coerceIn(GOAL_GAUGE_DIET_LABEL_SIZE_PERCENT_RANGE)
         this[SettingsPreferencesKeys.crosstrainerCalorieDiscountPercent] =
             updated.crosstrainerCalorieDiscountPercent
         this[SettingsPreferencesKeys.workoutStrengthDaysPerWeek] =
@@ -602,6 +616,10 @@ private object SettingsPreferencesKeys {
     val goalGaugeStrokeWidthPercent = intPreferencesKey("settings:goalGaugeStrokeWidthPercent")
     val goalGaugeMarkerGapDegrees = intPreferencesKey("settings:goalGaugeMarkerGapDegrees")
     val widgetGaugeMarkerGapDegrees = intPreferencesKey("settings:widgetGaugeMarkerGapDegrees")
+    val goalGaugeDietLabelSizePercent =
+        intPreferencesKey("settings:goalGaugeDietLabelSizePercent")
+    val widgetGaugeDietLabelSizePercent =
+        intPreferencesKey("settings:widgetGaugeDietLabelSizePercent")
     val crosstrainerCalorieDiscountPercent =
         doublePreferencesKey("settings:crosstrainerCalorieDiscountPercent")
     val workoutStrengthDaysPerWeek = intPreferencesKey("settings:workoutStrengthDaysPerWeek")
