@@ -167,7 +167,9 @@ private fun versionOf(match: MatchResult): Int =
 internal const val GEMINI_FLASH_LATEST = "gemini-flash-latest"
 private val geminiVersion = Regex("gemini-(\\d+)(?:\\.(\\d+))?-.+")
 private val geminiFlash = Regex("gemini-\\d+(?:\\.\\d+)?-flash")
-private val geminiOtherUses = setOf("image", "tts", "live", "audio", "embedding", "robotics", "computer", "translate")
+private val geminiOtherUses = setOf(
+    "image", "banana", "omni", "tts", "live", "audio", "transcribe", "translate", "embedding", "robotics", "computer", "customtools",
+)
 
 internal fun parseGeminiModels(body: String): List<CloudModel> =
     Json.parseToJsonElement(body).jsonObject["models"]!!.jsonArray.map { it.jsonObject }

@@ -69,6 +69,7 @@ class GeminiClientTest {
         assertEquals(listOf("low", "medium", "high"), geminiSupportedEfforts("gemini-3.8-flash"))
         assertEquals("xhigh", geminiSupportedEfforts("gemini-4-neon")?.last())
         assertEquals("minimal", geminiSupportedEfforts("gemini-helium")?.first())
+        assertEquals(geminiSupportedEfforts("gemini-helium"), geminiSupportedEfforts("gemini-4-helium"))
         assertEquals(emptyList(), geminiSupportedEfforts("gemini-2.5-flash-lite"))
         assertNull(geminiSupportedEfforts("my-model"))
     }

@@ -46,6 +46,17 @@ class CloudModelsTest {
         assertEquals(emptyList(), parseGeminiModels("""{"models":[{"name":"models/gemini-9-flash","supportedGenerationMethods":["embedContent"]}]}"""))
     }
 
+    @Test fun geminiListKeepsOnlyModelsThatReadPhotosAndAnswerWithText() {
+        val unsuitable = listOf("gemini-nano-banana-3", "gemini-3-pro-image", "gemini-omni-1.2-flash", "gemini-3.5-transcribe",
+            "gemini-transcribe-1", "gemini-3.8-flash-tts", "gemini-robotics-er-2-preview", "gemini-3.1-pro-preview-customtools",
+            "gemini-2.5-computer-use-preview-10-2025")
+        val suitable = listOf("gemini-flash-latest", "gemini-4-neon", "gemini-4-helium", "gemini-3.8-flash", "gemini-helium")
+        val models = parseGeminiModels((unsuitable + suitable).joinToString(",", """{"models":[""", "]}") {
+            """{"name":"models/$it","supportedGenerationMethods":["generateContent"]}"""
+        })
+        assertEquals(suitable, models.map { it.id })
+    }
+
     @Test fun catalogCachesPerKeyAndSurvivesOutages() = runTest {
         var newest = "claude-opus-5-5"
         var online = true

@@ -18,7 +18,7 @@ private val geminiVersion3OrLater = Regex("gemini-([3-9]|\\d{2,})(\\.\\d+)?-.+")
  * behind the Flash alias. Gemini 2 rejects the setting.
  */
 fun geminiSupportedEfforts(model: String): List<String>? = when {
-    model == "gemini-helium" -> listOf("minimal", "low", "medium", "high", "xhigh")
+    model == "gemini-helium" || model == "gemini-4-helium" -> listOf("minimal", "low", "medium", "high", "xhigh")
     model == "gemini-4-neon" || model == "gemini-4-hydrogen" -> listOf("low", "medium", "high", "xhigh")
     autoModelLine(model) != null || model == GEMINI_FLASH_LATEST || geminiVersion3OrLater.matches(model) ->
         listOf("low", "medium", "high")
