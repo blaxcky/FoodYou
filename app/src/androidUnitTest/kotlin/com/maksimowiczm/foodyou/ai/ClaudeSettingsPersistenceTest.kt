@@ -33,6 +33,7 @@ class ClaudeSettingsPersistenceTest {
         try {
             val controller = AndroidAiController(context, db, crypto)
             assertEquals("legacy-gemini", controller.settings.value.model)
+            assertNull(controller.settings.value.geminiEffort)
             assertTrue(controller.settings.value.visionOnCpu)
             assertEquals(4, controller.settings.value.claude.photoParallelism)
             controller.saveOpenAi(OpenAiSettings(), "openai-secret")
@@ -94,12 +95,16 @@ class ClaudeSettingsPersistenceTest {
             assertEquals("auto:sol", migrated.openAi.nutrition.model)
             assertEquals(NutritionProvider.Gemini, migrated.nutritionProvider)
             controller.saveClaude(migrated.claude.copy(photo = ClaudeTask("claude-opus-5-5", "high")), null)
-            controller.saveGeminiNutritionModel("gemini-helium")
+            assertEquals("low", migrated.geminiEffort)
+            assertEquals("medium", migrated.geminiNutritionEffort)
+            controller.saveGeminiOptions("gemini-helium", null, "minimal")
             val restored = AndroidAiController(context, db, crypto).settings.value
             assertEquals("claude-opus-5-5", restored.claude.photo.model)
             assertEquals("gemini-helium", restored.geminiNutritionModel)
+            assertNull(restored.geminiEffort)
+            assertEquals("minimal", restored.geminiNutritionEffort)
             assertEquals("auto:flash", restored.model)
-            assertFailsWith<IllegalArgumentException> { controller.saveGeminiNutritionModel("../models") }
+            assertFailsWith<IllegalArgumentException> { controller.saveGeminiOptions("../models", null, null) }
         } finally { db.close(); dir.deleteRecursively() }
     }
 }

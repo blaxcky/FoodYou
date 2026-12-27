@@ -103,10 +103,19 @@ internal class AndroidAiController(
     private fun readSettings(): AiSettings {
         val props = try { loadPreferences() } catch (_: java.io.IOException) { java.util.Properties() }
         val defaults = AiSettings()
+        // The default effort only applies to models that are known to accept it.
+        fun geminiEffort(name: String, model: String, default: String?): String? = when (val saved = props.getProperty(name)) {
+            null -> default?.takeIf { geminiSupportedEfforts(model)?.contains(it) == true }
+            else -> saved.takeIf { it.isNotEmpty() }
+        }
+        val geminiModel = props.getProperty("model", defaults.model)
+        val geminiNutritionModel = props.getProperty("gemini.nutrition.model", defaults.geminiNutritionModel)
         return AiSettings(
             provider = runCatching { AiProvider.valueOf(props.getProperty("provider", "Local")) }.getOrDefault(AiProvider.Local),
-            model = props.getProperty("model", defaults.model),
-            geminiNutritionModel = props.getProperty("gemini.nutrition.model", defaults.geminiNutritionModel),
+            model = geminiModel,
+            geminiNutritionModel = geminiNutritionModel,
+            geminiEffort = geminiEffort("gemini.photo.effort", geminiModel, defaults.geminiEffort),
+            geminiNutritionEffort = geminiEffort("gemini.nutrition.effort", geminiNutritionModel, defaults.geminiNutritionEffort),
             hasApiKey = keyFile.isFile,
             visionOnCpu = props.getProperty("vision_backend") == "cpu",
             backgroundPhotoAnalysisEnabled = props.getProperty("background_photo_analysis") == "true",
@@ -231,15 +240,19 @@ internal class AndroidAiController(
 
     private suspend fun searchWithGemini(prompt: String): Pair<String, NutritionEstimate> {
         val key = readKey(keyFile)
-        val model = catalog.resolve(AiProvider.Gemini, key, settings.value.geminiNutritionModel, web = true).id
-        return model to GeminiClient(client, key).searchNutrition(model, prompt)
+        val config = settings.value
+        val model = catalog.resolve(AiProvider.Gemini, key, config.geminiNutritionModel, web = true).id
+        return model to GeminiClient(client, key).searchNutrition(model, prompt, config.geminiNutritionEffort)
     }
 
-    override suspend fun saveGeminiNutritionModel(model: String) {
-        require(isGeminiModel(model.trim())) { "Bitte einen gültigen Modellnamen eingeben." }
+    override suspend fun saveGeminiOptions(nutritionModel: String, photoEffort: String?, nutritionEffort: String?) {
+        require(isGeminiModel(nutritionModel.trim())) { "Bitte einen gültigen Modellnamen eingeben." }
+        listOf(photoEffort, nutritionEffort).forEach { require(it == null || it.matches(Regex("[a-z]+"))) }
         withContext(Dispatchers.IO) { configMutex.withLock {
             val props = loadPreferences()
-            props.setProperty("gemini.nutrition.model", model.trim())
+            props.setProperty("gemini.nutrition.model", nutritionModel.trim())
+            props.setProperty("gemini.photo.effort", photoEffort.orEmpty())
+            props.setProperty("gemini.nutrition.effort", nutritionEffort.orEmpty())
             storePreferences(props)
         } }
     }
@@ -331,7 +344,8 @@ internal class AndroidAiController(
             val (settings, key) = configuration()
             if (settings.provider == AiProvider.Claude) testClaude(false)
             else if (settings.provider == AiProvider.OpenAI) testOpenAi(false)
-            else GeminiScaleWeightRecognizer(client, key, settings.resolvePhotoModel(key).model, photoDirectory).testConnection()
+            else GeminiScaleWeightRecognizer(client, key, settings.resolvePhotoModel(key).model, photoDirectory,
+                settings.geminiEffort).testConnection()
         } catch (e: CancellationException) { throw e
         } catch (_: Exception) { "API-Key konnte nicht gelesen werden. Bitte erneut speichern." }
     }
@@ -417,7 +431,8 @@ internal class AndroidAiController(
                                 android.util.Base64.encodeToString(decodeScalePhoto(photoDirectory, path), android.util.Base64.NO_WRAP)
                             }
                         }
-                        AiProvider.Gemini -> GeminiScaleWeightRecognizer(client, key, config.model, photoDirectory)
+                        AiProvider.Gemini -> GeminiScaleWeightRecognizer(client, key, config.model, photoDirectory,
+                            config.geminiEffort)
                     }
                 },
                 isPending = { id -> dao.getEntry(id)?.let { entry ->

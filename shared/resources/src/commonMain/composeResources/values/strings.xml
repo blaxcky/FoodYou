@@ -992,6 +992,7 @@
     <string name="ai_settings_effort_empty_help">Leave empty to use the model default.</string>
     <string name="ai_settings_effort_default">Model default</string>
     <string name="ai_settings_effort_none">None</string>
+    <string name="ai_settings_effort_minimal">Minimal</string>
     <string name="ai_settings_effort_low">Low</string>
     <string name="ai_settings_effort_medium">Medium</string>
     <string name="ai_settings_effort_high">High</string>

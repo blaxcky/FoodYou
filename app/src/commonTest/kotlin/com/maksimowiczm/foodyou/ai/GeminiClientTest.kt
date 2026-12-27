@@ -22,10 +22,11 @@ class GeminiClientTest {
             val body = Json.parseToJsonElement((request.body as TextContent).text).jsonObject
             assertNotNull(body["tools"]!!.jsonArray.single().jsonObject["google_search"])
             assertTrue(body["toolConfig"]!!.jsonObject["includeServerSideToolInvocations"]!!.jsonPrimitive.boolean)
+            assertEquals("MEDIUM", body["generationConfig"]!!.jsonObject["thinkingConfig"]!!.jsonObject["thinkingLevel"]!!.jsonPrimitive.content)
             respond(answer("```csv\\na,b\\n1,2\\n```", grounded))
         })
         try {
-            val result = GeminiClient(http, "secret").searchNutrition("gemini-flash-latest", "foods")
+            val result = GeminiClient(http, "secret").searchNutrition("gemini-flash-latest", "foods", "medium")
             assertEquals("a,b\n1,2", result.csv)
             assertEquals(listOf(AiSource("usda.gov", redirect)), result.sources)
             assertEquals("usda.gov", result.sources.single().host)
@@ -52,12 +53,22 @@ class GeminiClientTest {
         val http = HttpClient(MockEngine { request ->
             val body = Json.parseToJsonElement((request.body as TextContent).text).jsonObject
             reported += "toolConfig" in body
+            assertFalse("thinkingConfig" in body["generationConfig"]!!.jsonObject)
             if (reported.size == 1) respond("", HttpStatusCode.BadRequest) else respond(answer("csv", grounded))
         })
         try {
             assertEquals("csv", GeminiClient(http, "secret").searchNutrition("gemini-2.5-flash-lite", "foods").csv)
             assertEquals(listOf(true, false), reported)
         } finally { http.close() }
+    }
+
+    @Test fun effortChoicesFollowTheModel() {
+        assertEquals(listOf("low", "medium", "high"), geminiSupportedEfforts("auto:flash"))
+        assertEquals(listOf("low", "medium", "high"), geminiSupportedEfforts("gemini-3.8-flash"))
+        assertEquals("xhigh", geminiSupportedEfforts("gemini-4-neon")?.last())
+        assertEquals("minimal", geminiSupportedEfforts("gemini-helium")?.first())
+        assertEquals(emptyList(), geminiSupportedEfforts("gemini-2.5-flash-lite"))
+        assertNull(geminiSupportedEfforts("my-model"))
     }
 
     @Test fun httpErrorsDoNotExposeTheResponse() = runTest {

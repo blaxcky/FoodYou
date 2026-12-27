@@ -74,6 +74,8 @@ data class AiSettings(
     /** Gemini model for scale photos; [geminiNutritionModel] is its counterpart for the web search. */
     val model: String = autoModel("flash"),
     val geminiNutritionModel: String = autoModel("flash"),
+    val geminiEffort: String? = "low",
+    val geminiNutritionEffort: String? = "medium",
     val hasApiKey: Boolean = false,
     /** Runs Gemma's vision encoder on the CPU instead of the GPU; slower, for device comparisons. */
     val visionOnCpu: Boolean = false,
@@ -91,7 +93,7 @@ data class AiSettings(
 fun AiSettings.photoModelLabel(models: Map<AiProvider, List<CloudModel>> = emptyMap()): String = provider.localModel?.displayName ?: when (provider) {
     AiProvider.OpenAI -> listOfNotNull(cloudModelLabel(openAi.photo.model, models[provider]), openAi.photo.effort?.let { "Reasoning $it" }).joinToString(" · ")
     AiProvider.Claude -> listOfNotNull(cloudModelLabel(claude.photo.model, models[provider]), claude.photo.effort?.let { "Reasoning $it" }).joinToString(" · ")
-    else -> cloudModelLabel(model, models[provider])
+    else -> listOfNotNull(cloudModelLabel(model, models[provider]), geminiEffort?.let { "Reasoning $it" }).joinToString(" · ")
 }
 
 enum class ScaleErrorKind { Runtime, ResponseFormat, NonWholeGrams, Truncated, ProcessDied, Timeout }
@@ -290,7 +292,8 @@ interface AiController {
     suspend fun saveClaude(settings: ClaudeSettings, newKey: String?, deleteKey: Boolean = false)
     suspend fun testClaude(nutrition: Boolean): String
     suspend fun testOpenAi(nutrition: Boolean): String
-    suspend fun saveGeminiNutritionModel(model: String)
+    /** The photo model is part of [saveSettings]. */
+    suspend fun saveGeminiOptions(nutritionModel: String, photoEffort: String?, nutritionEffort: String?)
     suspend fun testGeminiNutrition(): String
     suspend fun saveBackgroundPhotoAnalysis(enabled: Boolean)
     suspend fun reconcileBackgroundAnalysis()

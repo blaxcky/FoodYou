@@ -44,6 +44,10 @@ Ist die Liste nicht abrufbar, gilt der letzte bekannte Stand, danach die IDs in 
 Gespeicherte IDs, die frühere Versionen fest anboten, werden einmalig auf ihre Linie umgestellt
 (Markierung `models.auto`); eigene IDs und spätere feste Auswahlen bleiben unverändert.
 
+Der Denkaufwand von Gemini (`thinkingConfig.thinkingLevel`) ist für Fotos mit „Niedrig“ und für
+Nährwerte mit „Mittel“ vorbelegt, weil Neon und Helium sonst mit hohem Aufwand antworten. Googles
+Modellliste nennt die Stufen nicht; sie stehen in `geminiSupportedEfforts`.
+
 Nährwerte mit Websuche gibt es für OpenAI, Claude und Gemini. Gemini verwendet `google_search` in
 `generateContent`. `groundingMetadata` nennt nur Suchen, die die Antwort zitiert, und eine CSV zitiert
 nichts. Deshalb fordert `includeServerSideToolInvocations` (Vorschau; bei HTTP 400 ohne das Feld

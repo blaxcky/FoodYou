@@ -866,6 +866,7 @@
     <string name="ai_settings_effort_empty_help">Leer lassen, um den Modellstandard zu verwenden.</string>
     <string name="ai_settings_effort_default">Modellstandard</string>
     <string name="ai_settings_effort_none">Keiner</string>
+    <string name="ai_settings_effort_minimal">Minimal</string>
     <string name="ai_settings_effort_low">Niedrig</string>
     <string name="ai_settings_effort_medium">Mittel</string>
     <string name="ai_settings_effort_high">Hoch</string>

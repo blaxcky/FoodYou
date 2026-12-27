@@ -55,6 +55,8 @@ internal data class AiSettingsDraft(
     val provider: AiProvider,
     val geminiModel: String,
     val geminiNutritionModel: String,
+    val geminiEffort: String?,
+    val geminiNutritionEffort: String?,
     val visionOnCpu: Boolean,
     val openAi: OpenAiSettings,
     val claude: ClaudeSettings,
@@ -73,13 +75,15 @@ private val AiSettingsDraftSaver = listSaver<AiSettingsDraft, Any?>(
             it.openAi.photo.model, it.openAi.photo.effort, it.openAi.nutrition.model, it.openAi.nutrition.effort,
             it.openAi.photoParallelism, it.claude.photo.model, it.claude.photo.effort, it.claude.nutrition.model,
             it.claude.nutrition.effort, it.claude.photoParallelism, it.backgroundPhotoAnalysisEnabled, it.promptShareTarget.name,
-            it.geminiNutritionModel)
+            it.geminiNutritionModel, it.geminiEffort, it.geminiNutritionEffort)
     },
     restore = { v ->
         AiSettingsDraft(
             provider = AiProvider.valueOf(v[0] as String),
             geminiModel = v[1] as String,
             geminiNutritionModel = v.getOrNull(16) as? String ?: autoModel("flash"),
+            geminiEffort = v.getOrNull(17) as? String,
+            geminiNutritionEffort = v.getOrNull(18) as? String,
             visionOnCpu = v[2] as Boolean,
             openAi = OpenAiSettings(OpenAiTask(v[4] as String, v[5] as String?), OpenAiTask(v[6] as String, v[7] as String?),
                 photoParallelism = v[8] as Int),
@@ -94,7 +98,7 @@ private val AiSettingsDraftSaver = listSaver<AiSettingsDraft, Any?>(
 )
 
 internal fun AiSettings.toDraft() = AiSettingsDraft(
-    provider, model, geminiNutritionModel, visionOnCpu, openAi.copy(hasApiKey = false), claude.copy(hasApiKey = false), nutritionProvider, backgroundPhotoAnalysisEnabled,
+    provider, model, geminiNutritionModel, geminiEffort, geminiNutritionEffort, visionOnCpu, openAi.copy(hasApiKey = false), claude.copy(hasApiKey = false), nutritionProvider, backgroundPhotoAnalysisEnabled,
     promptShareTarget,
 )
 
@@ -106,6 +110,8 @@ private fun AiSettingsDraft.rebase(old: AiSettingsDraft, new: AiSettingsDraft): 
         provider = pick(provider, old.provider, new.provider),
         geminiModel = pick(geminiModel, old.geminiModel, new.geminiModel),
         geminiNutritionModel = pick(geminiNutritionModel, old.geminiNutritionModel, new.geminiNutritionModel),
+        geminiEffort = pick(geminiEffort, old.geminiEffort, new.geminiEffort),
+        geminiNutritionEffort = pick(geminiNutritionEffort, old.geminiNutritionEffort, new.geminiNutritionEffort),
         visionOnCpu = pick(visionOnCpu, old.visionOnCpu, new.visionOnCpu),
         openAi = pick(openAi, old.openAi, new.openAi),
         claude = pick(claude, old.claude, new.claude),
@@ -182,7 +188,9 @@ fun AiSettingsScreen(onBack: () -> Unit) {
                     controller.saveOpenAi(draft.openAi, draft.openAiKey)
                 if (draft.claude != saved.claude.copy(hasApiKey = false) || draft.claudeKey != null)
                     controller.saveClaude(draft.claude, draft.claudeKey)
-                if (draft.geminiNutritionModel != saved.geminiNutritionModel) controller.saveGeminiNutritionModel(draft.geminiNutritionModel)
+                if (draft.geminiNutritionModel != saved.geminiNutritionModel || draft.geminiEffort != saved.geminiEffort ||
+                    draft.geminiNutritionEffort != saved.geminiNutritionEffort)
+                    controller.saveGeminiOptions(draft.geminiNutritionModel, draft.geminiEffort, draft.geminiNutritionEffort)
                 if (draft.nutritionProvider != saved.nutritionProvider) controller.saveNutritionProvider(draft.nutritionProvider)
                 if (draft.promptShareTarget != saved.promptShareTarget) controller.savePromptShareTarget(draft.promptShareTarget)
                 if (draft.backgroundPhotoAnalysisEnabled != saved.backgroundPhotoAnalysisEnabled)
@@ -376,8 +384,10 @@ internal fun AiSettingsContent(
                             onClick = { draft = draft.copy(visionOnCpu = !draft.visionOnCpu) },
                         )
                     }
-                    AiProvider.Gemini -> CloudTaskFields(draft.geminiModel, null, modelChoices(provider, cloudModels, web = false),
-                        supportedEfforts = null, !busy) { model, _ -> draft = draft.copy(geminiModel = model) }
+                    AiProvider.Gemini -> CloudTaskFields(draft.geminiModel, draft.geminiEffort,
+                        modelChoices(provider, cloudModels, web = false), ::geminiSupportedEfforts, !busy) { model, effort ->
+                        draft = draft.copy(geminiModel = model, geminiEffort = effort)
+                    }
                     AiProvider.OpenAI -> {
                         CloudTaskFields(draft.openAi.photo.model, draft.openAi.photo.effort, modelChoices(provider, cloudModels, web = false),
                             ::supportedEfforts, !busy) { model, effort ->
@@ -444,9 +454,9 @@ internal fun AiSettingsContent(
                         modelChoices(nutritionKeyProvider, cloudModels, web = true), claudeEfforts(cloudModels, web = true), !busy) { model, effort ->
                         draft = draft.copy(claude = draft.claude.copy(nutrition = ClaudeTask(model, effort)))
                     }
-                    NutritionProvider.Gemini -> CloudTaskFields(draft.geminiNutritionModel, null,
-                        modelChoices(nutritionKeyProvider, cloudModels, web = true), supportedEfforts = null, !busy) { model, _ ->
-                        draft = draft.copy(geminiNutritionModel = model)
+                    NutritionProvider.Gemini -> CloudTaskFields(draft.geminiNutritionModel, draft.geminiNutritionEffort,
+                        modelChoices(nutritionKeyProvider, cloudModels, web = true), ::geminiSupportedEfforts, !busy) { model, effort ->
+                        draft = draft.copy(geminiNutritionModel = model, geminiNutritionEffort = effort)
                     }
                 }
             }
@@ -505,7 +515,7 @@ internal fun AiSettingsContent(
                     supporting = saveFirst ?: when (provider) {
                         AiProvider.OpenAI -> "${cloudModelLabel(settings.openAi.photo.model, cloudModels[provider])} · ${aiEffortLabel(settings.openAi.photo.effort)}"
                         AiProvider.Claude -> "${cloudModelLabel(settings.claude.photo.model, cloudModels[provider])} · ${aiEffortLabel(settings.claude.photo.effort)}"
-                        else -> cloudModelLabel(settings.model, cloudModels[provider])
+                        else -> "${cloudModelLabel(settings.model, cloudModels[provider])} · ${aiEffortLabel(settings.geminiEffort)}"
                     },
                     trailing = { Icon(Icons.Outlined.PlayArrow, contentDescription = null) },
                     enabled = !busy && !dirty && settings.hasKey(provider),

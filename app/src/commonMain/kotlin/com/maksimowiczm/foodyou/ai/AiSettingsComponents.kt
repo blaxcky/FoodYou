@@ -167,6 +167,7 @@ internal fun AiDropdownRow(
 internal fun aiEffortLabel(effort: String?): String = when (effort) {
     null -> stringResource(Res.string.ai_settings_effort_default)
     "none" -> stringResource(Res.string.ai_settings_effort_none)
+    "minimal" -> stringResource(Res.string.ai_settings_effort_minimal)
     "low" -> stringResource(Res.string.ai_settings_effort_low)
     "medium" -> stringResource(Res.string.ai_settings_effort_medium)
     "high" -> stringResource(Res.string.ai_settings_effort_high)
@@ -180,21 +181,21 @@ internal data class ModelChoice(val model: String, val title: String, val descri
 
 /**
  * Model and reasoning-effort rows for one cloud task. Any model outside [models] is entered as a custom ID, whose
- * effort is free text. Without [supportedEfforts] the provider has no effort setting.
+ * effort is free text.
  */
 @Composable
 internal fun CloudTaskFields(
     model: String,
     effort: String?,
     models: List<ModelChoice>,
-    supportedEfforts: ((String) -> List<String>?)?,
+    supportedEfforts: (String) -> List<String>?,
     enabled: Boolean,
     onChange: (model: String, effort: String?) -> Unit,
 ) {
     var custom by remember(model, models) { mutableStateOf(models.none { it.model == model }) }
     val selected = models.firstOrNull { it.model == model && !custom }
     var reset by remember { mutableStateOf(false) }
-    val keptEffort = { newModel: String -> effort?.takeIf { supportedEfforts?.invoke(newModel)?.contains(it) == true } }
+    val keptEffort = { newModel: String -> effort?.takeIf { supportedEfforts(newModel)?.contains(it) == true } }
     AiDropdownRow(
         label = stringResource(Res.string.ai_settings_model),
         value = selected?.title ?: stringResource(Res.string.ai_settings_custom_model),
@@ -220,7 +221,6 @@ internal fun CloudTaskFields(
             label = { Text(stringResource(Res.string.ai_settings_custom_model)) }, singleLine = true, enabled = enabled,
             modifier = Modifier.fillMaxWidth())
     }
-    if (supportedEfforts == null) return
     val efforts = supportedEfforts(model)
     if (efforts == null) AiSettingsBlock {
         OutlinedTextField(effort.orEmpty(), { onChange(model, it.trim().takeIf(String::isNotEmpty)) },

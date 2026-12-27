@@ -14,6 +14,7 @@ internal class GeminiScaleWeightRecognizer(
     private val key: String,
     private val model: String,
     private val photos: File,
+    private val effort: String? = null,
 ) : ScaleWeightRecognizer {
     override suspend fun recognize(photoPath: String): ScaleRecognitionResult {
         val bytes = try { withContext(Dispatchers.IO) { decodeScalePhoto(photos, photoPath) } }
@@ -50,6 +51,7 @@ internal class GeminiScaleWeightRecognizer(
                 // Thinking models may spend part of this limit before they answer.
                 put("maxOutputTokens", 8192)
                 put("temperature", 0)
+                putGeminiEffort(effort)
             }
         }
         return try {
