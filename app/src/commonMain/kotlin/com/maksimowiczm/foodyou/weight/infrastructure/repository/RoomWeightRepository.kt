@@ -49,6 +49,7 @@ internal class RoomWeightRepository(
             latestWeightEntryPerDay(dao.observeAll().first().map { it.toModel() })
                 .firstOrNull { it.date == date }
         if (current != null && round(current.weightKg * 10.0) / 10.0 == roundedWeightKg) {
+            updateProfileWeight(force = true)
             return null
         }
         val entry =
@@ -59,9 +60,8 @@ internal class RoomWeightRepository(
                 healthConnectRecordId = entry(date)?.healthConnectRecordId,
                 isFoodYouRecord = true,
             )
-        val previous = latestVisibleWeight()
         dao.upsert(entry.toEntity())
-        updateProfileWeight(previous, force = true)
+        updateProfileWeight(force = true)
         return entry
     }
 
@@ -71,18 +71,16 @@ internal class RoomWeightRepository(
 
     override suspend fun upsertAll(entries: List<DailyWeightEntry>) {
         if (entries.isEmpty()) return
-        val previous = latestVisibleWeight()
         dao.upsertImportedPreservingHidden(entries.map { it.toEntity() })
-        updateProfileWeight(previous)
+        updateProfileWeight()
     }
 
     override suspend fun entry(date: LocalDate): DailyWeightEntry? =
         dao.find("local:${date.toEpochDays()}")?.toModel()
 
     override suspend fun setHidden(id: String, hidden: Boolean) {
-        val previous = latestVisibleWeight()
         dao.setHidden(id, hidden)
-        updateProfileWeight(previous)
+        updateProfileWeight()
     }
 
     override suspend fun updateGoal(goal: WeightGoal) {
@@ -101,26 +99,33 @@ internal class RoomWeightRepository(
     private fun today(): LocalDate =
         Clock.System.now().toLocalDateTime(TimeZone.currentSystemDefault()).date
 
+    /** Rounded like the goals form shows and saves it, so saving the form does not change it. */
     private suspend fun latestVisibleWeight(): Double? =
         latestWeightEntryPerDay(dao.observeAll().first().map { it.toModel() })
             .maxByOrNull { it.measuredAt }
-            ?.weightKg
+            ?.let { round(it.weightKg * 100.0) / 100.0 }
 
-    private suspend fun updateProfileWeight(previous: Double?, force: Boolean = false) {
-        val next = latestVisibleWeight()
+    /**
+     * Copies the current weight into the basal metabolic rate profile whenever it differs from the
+     * one applied last. A weight typed into the profile therefore survives re-imports of known
+     * measurements, but gives way to the next new one. [force] applies the weight regardless.
+     */
+    private suspend fun updateProfileWeight(force: Boolean = false) {
+        val current = latestVisibleWeight()
+        val lastApplied = dataStore.data.first()[WeightPreferencesKeys.lastAppliedProfileWeightKg]
+        if (!force && current == lastApplied) return
+
         val profile = basalMetabolicRateProfileRepository.observeProfile().first()
-        val lastAutoApplied = dataStore.data.first()[WeightPreferencesKeys.autoAppliedWeightKg]
-        val owned =
-            force ||
-                (lastAutoApplied != null && profile.weightKg == lastAutoApplied) ||
-                (lastAutoApplied == null && previous != null && profile.weightKg == previous) ||
-                (lastAutoApplied == null && profile.weightKg == null)
-        if (!owned || next == profile.weightKg) return
-        basalMetabolicRateProfileRepository.updateProfile(profile.copy(weightKg = next))
+        // Without any measurement left, only clear a weight that came from a measurement.
+        val keepTypedWeight = current == null && profile.weightKg != lastApplied
+        if (!keepTypedWeight && profile.weightKg != current) {
+            basalMetabolicRateProfileRepository.updateProfile(profile.copy(weightKg = current))
+        }
         dataStore.updateData { preferences ->
             preferences.toMutablePreferences().apply {
-                if (next == null) remove(WeightPreferencesKeys.autoAppliedWeightKg)
-                else this[WeightPreferencesKeys.autoAppliedWeightKg] = next
+                remove(WeightPreferencesKeys.legacyAutoAppliedWeightKg)
+                if (current == null) remove(WeightPreferencesKeys.lastAppliedProfileWeightKg)
+                else this[WeightPreferencesKeys.lastAppliedProfileWeightKg] = current
             }
         }
     }
@@ -128,7 +133,13 @@ internal class RoomWeightRepository(
 
 private object WeightPreferencesKeys {
     val targetWeightKg = doublePreferencesKey("weight:targetWeightKg")
-    val autoAppliedWeightKg = doublePreferencesKey("weight:autoAppliedWeightKg")
+    val lastAppliedProfileWeightKg = doublePreferencesKey("weight:lastAppliedProfileWeightKg")
+
+    /**
+     * Replaced by [lastAppliedProfileWeightKg]. Ignoring its value lets profiles that stopped
+     * following the measurements pick up the current weight on the next sync.
+     */
+    val legacyAutoAppliedWeightKg = doublePreferencesKey("weight:autoAppliedWeightKg")
 }
 
 private fun DailyWeightEntryEntity.toModel(): DailyWeightEntry =

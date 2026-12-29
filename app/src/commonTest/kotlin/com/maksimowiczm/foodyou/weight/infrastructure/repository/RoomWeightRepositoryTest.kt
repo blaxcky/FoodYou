@@ -2,7 +2,9 @@ package com.maksimowiczm.foodyou.weight.infrastructure.repository
 
 import androidx.datastore.core.DataStore
 import androidx.datastore.preferences.core.Preferences
+import androidx.datastore.preferences.core.doublePreferencesKey
 import androidx.datastore.preferences.core.emptyPreferences
+import androidx.datastore.preferences.core.preferencesOf
 import com.maksimowiczm.foodyou.goals.domain.entity.BasalMetabolicRateProfile
 import com.maksimowiczm.foodyou.goals.domain.repository.BasalMetabolicRateProfileRepository
 import com.maksimowiczm.foodyou.weight.domain.entity.DailyWeightEntry
@@ -235,15 +237,80 @@ class RoomWeightRepositoryTest {
     }
 
     @Test
-    fun manualProfileChangeIsNotOverwrittenByImport() = runTest {
+    fun manualProfileChangeSurvivesReimportButYieldsToNewMeasurement() = runTest {
         val dao = InMemoryDailyWeightEntryDao()
         val bmrRepository = FakeBmrRepository()
         val repository = RoomWeightRepository(dao, InMemoryPreferencesDataStore(), bmrRepository)
         val date = LocalDate(2026, 6, 7)
-        repository.upsert(measurement(date, "first", 80.0, "2026-06-07T06:00:00Z"))
+        val first = measurement(date, "first", 80.0, "2026-06-07T06:00:00Z")
+        repository.upsert(first)
         bmrRepository.updateProfile(bmrRepository.profile.value.copy(weightKg = 88.0))
 
+        repository.upsert(first)
+        assertEquals(88.0, bmrRepository.profile.value.weightKg)
+
         repository.upsert(measurement(date, "second", 79.0, "2026-06-07T08:00:00Z"))
+        assertEquals(79.0, bmrRepository.profile.value.weightKg)
+    }
+
+    @Test
+    fun importedWeightIsStoredWithTheFormsPrecision() = runTest {
+        val bmrRepository = FakeBmrRepository()
+        val repository = RoomWeightRepository(
+            InMemoryDailyWeightEntryDao(), InMemoryPreferencesDataStore(), bmrRepository
+        )
+
+        repository.upsert(
+            measurement(LocalDate(2026, 6, 7), "first", 109.04999542, "2026-06-07T06:00:00Z")
+        )
+
+        assertEquals(109.05, bmrRepository.profile.value.weightKg)
+    }
+
+    @Test
+    fun detachedProfileCatchesUpWhenKnownMeasurementsAreReimported() = runTest {
+        // Older versions stopped following once the form had saved a rounded or outdated weight.
+        val legacyKey = doublePreferencesKey("weight:autoAppliedWeightKg")
+        for (legacyApplied in listOf(109.04999542, 113.0)) {
+            val dao = InMemoryDailyWeightEntryDao()
+            val bmrRepository = FakeBmrRepository()
+            bmrRepository.updateProfile(BasalMetabolicRateProfile.Empty.copy(weightKg = 109.05))
+            val dataStore = InMemoryPreferencesDataStore(preferencesOf(legacyKey to legacyApplied))
+            val current = measurement(LocalDate(2026, 6, 8), "now", 113.0, "2026-06-08T06:00:00Z")
+            RoomWeightRepository(dao, InMemoryPreferencesDataStore(), FakeBmrRepository())
+                .upsert(current)
+
+            RoomWeightRepository(dao, dataStore, bmrRepository).upsert(current)
+
+            assertEquals(113.0, bmrRepository.profile.value.weightKg)
+        }
+    }
+
+    @Test
+    fun confirmingTodaysWeightReplacesManualProfileWeight() = runTest {
+        val bmrRepository = FakeBmrRepository()
+        val repository = RoomWeightRepository(
+            InMemoryDailyWeightEntryDao(), InMemoryPreferencesDataStore(), bmrRepository
+        )
+        repository.upsertToday(113.0)
+        bmrRepository.updateProfile(bmrRepository.profile.value.copy(weightKg = 109.0))
+
+        assertNull(repository.upsertToday(113.0))
+
+        assertEquals(113.0, bmrRepository.profile.value.weightKg)
+    }
+
+    @Test
+    fun hidingOnlyMeasurementKeepsTypedProfileWeight() = runTest {
+        val bmrRepository = FakeBmrRepository()
+        val repository = RoomWeightRepository(
+            InMemoryDailyWeightEntryDao(), InMemoryPreferencesDataStore(), bmrRepository
+        )
+        val entry = measurement(LocalDate(2026, 6, 7), "first", 80.0, "2026-06-07T06:00:00Z")
+        repository.upsert(entry)
+        bmrRepository.updateProfile(bmrRepository.profile.value.copy(weightKg = 88.0))
+
+        repository.setHidden(entry.id, true)
 
         assertEquals(88.0, bmrRepository.profile.value.weightKg)
     }

@@ -102,11 +102,24 @@ internal class BasalMetabolicRateProfileFormState(
 internal fun rememberBasalMetabolicRateProfileFormState(
     profile: BasalMetabolicRateProfile
 ): BasalMetabolicRateProfileFormState {
+    val profileWeightKg by rememberUpdatedState(profile.weightKg)
+    val profileWeightText = profile.weightKg?.formatClipZeros().orEmpty()
     val weightKg =
         rememberNullablePositiveDoubleFormField(
             initialValue = profile.weightKg,
-            text = profile.weightKg?.formatClipZeros().orEmpty(),
+            text = profileWeightText,
         )
+    // A weight sync can finish while the form is open. Follow it unless the user edited the field;
+    // otherwise saving the form would write the outdated weight back.
+    var followedWeightText by rememberSaveable { mutableStateOf(profileWeightText) }
+    LaunchedEffect(profileWeightText) {
+        if (profileWeightText != followedWeightText) {
+            if (weightKg.textFieldState.text.toString() == followedWeightText) {
+                weightKg.textFieldState.setTextAndPlaceCursorAtEnd(profileWeightText)
+            }
+            followedWeightText = profileWeightText
+        }
+    }
     val heightCm =
         rememberNullablePositiveDoubleFormField(
             initialValue = profile.heightCm,
@@ -142,7 +155,7 @@ internal fun rememberBasalMetabolicRateProfileFormState(
 
     val isModifiedState = remember {
         derivedStateOf {
-            weightKg.value != profile.weightKg ||
+            weightKg.value != profileWeightKg ||
                 heightCm.value != profile.heightCm ||
                 basalMetabolicRate.value != profile.basalMetabolicRateKcal ||
                 activityLevel.value != initialActivityLevel ||
