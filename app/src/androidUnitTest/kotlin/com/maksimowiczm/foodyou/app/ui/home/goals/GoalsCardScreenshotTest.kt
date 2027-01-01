@@ -533,6 +533,36 @@ class GoalsCardScreenshotTest {
     }
 
     @Test
+    fun weeklyCarryOverNarrowPhone() {
+        captureRoboImage(
+            filePath = "GoalsCardScreenshotTest.weekly-carry-over-narrow-phone.png",
+            roborazziComposeOptions = goalsCardOptions(width = 320, height = 180),
+        ) {
+            EnergyFormatterProvider(EnergyFormatter.kilocalories) {
+                MaterialTheme {
+                    Column(
+                        modifier = Modifier.requiredSize(320.dp, 180.dp).background(Color.White)
+                    ) {
+                        val carryOver =
+                            WeekCarryOverModel(kcal = 1_500, dropped = false, editable = true)
+                        WeeklyCarryOverRow(carryOver, onDrop = {}, onRestore = {})
+                        WeeklyCarryOverRow(
+                            carryOver.copy(dropped = true),
+                            onDrop = {},
+                            onRestore = {},
+                        )
+                        WeeklyCarryOverRow(
+                            carryOver.copy(editable = false),
+                            onDrop = {},
+                            onRestore = {},
+                        )
+                    }
+                }
+            }
+        }
+    }
+
+    @Test
     fun weeklyDietOutlookNarrowPhone() {
         val model =
             WeekSummaryModel(
@@ -677,7 +707,11 @@ class GoalsCardScreenshotTest {
                     goalDisplaySummaries =
                         SupplementalFixture.goalDisplaySummaries.map {
                             if (it.mode == GoalDisplayMode.Diet) {
-                                it.copy(energyGoal = 1300, uncaughtBalanceKcal = 700)
+                                it.copy(
+                                    energyGoal = 1300,
+                                    uncaughtBalanceKcal = 700,
+                                    expiringCarryOverKcal = 250,
+                                )
                             } else {
                                 it
                             }

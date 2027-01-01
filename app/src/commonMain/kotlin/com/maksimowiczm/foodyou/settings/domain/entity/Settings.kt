@@ -63,6 +63,13 @@ data class Settings(
     val todayEnergyGoalAdjustment: TodayEnergyGoalAdjustment? = null,
     val defaultLockedDaySurplusKcal: Double = DEFAULT_LOCKED_DAY_SURPLUS_KCAL,
     val lockedDaySurpluses: List<LockedDaySurplus> = emptyList(),
+    /**
+     * The surplus each week took over from the week before, as it was applied to the diet goal. The
+     * following week needs it to tell a caught-up old surplus from savings of its own.
+     */
+    val dietCarryOvers: List<WeekDietCarryOver> = emptyList(),
+    /** The Monday of the week whose carried-over surplus the user dropped; null when none is. */
+    val droppedDietCarryOverWeekStart: LocalDate? = null,
     val quickCaptureAggregateSameFoods: Boolean = false,
     val foodEntryAmountPickerStyle: FoodEntryAmountPickerStyle =
         FoodEntryAmountPickerStyle.PortionList,
@@ -179,6 +186,25 @@ const val DEFAULT_MIN_ENERGY_DEFICIT_KCAL = 125.0
 
 fun Settings.lockedDaySurplus(date: LocalDate): LockedDaySurplus? =
     lockedDaySurpluses.firstOrNull { it.date == date }
+
+/** The surplus over the diet target the week starting on [weekStart] took over; always positive. */
+data class WeekDietCarryOver(val weekStart: LocalDate, val kcal: Double)
+
+/** The surplus [date]'s week took over from the week before; 0 when there was none. */
+fun Settings.dietCarryOverKcal(date: LocalDate): Double {
+    val weekStart = date.mondayOfWeek()
+    return dietCarryOvers.firstOrNull { it.weekStart == weekStart }?.kcal ?: 0.0
+}
+
+/** Records [kcal] as the surplus the week starting on [weekStart] took over. */
+fun Settings.withDietCarryOver(weekStart: LocalDate, kcal: Double): Settings =
+    copy(
+        dietCarryOvers =
+            dietCarryOvers
+                .filterNot { it.weekStart == weekStart }
+                .plus(listOf(WeekDietCarryOver(weekStart, kcal)).filter { it.kcal > 0.0 })
+                .sortedBy { it.weekStart }
+    )
 
 data class TodayEnergyGoalAdjustment(
     val date: LocalDate,

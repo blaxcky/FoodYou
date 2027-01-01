@@ -43,6 +43,21 @@ class WeekDietOutlookTest {
     }
 
     @Test
+    fun aCarriedOverSurplusRaisesTheGapButNotTheWeeksBestCase() {
+        val outlook =
+            weekDietOutlook(
+                today = thursday,
+                weekDays = weekUntilThursday,
+                plannedFutureDays = emptyList(),
+                dietEnergyDeficitKcal = 550.0,
+                maxEnergyDeficitKcal = 800.0,
+                carriedOverKcal = 400.0,
+            )
+
+        assertEquals(WeekDietOutlook(bestCaseKcal = -1_700, overDietGoalKcal = 2_550), outlook)
+    }
+
+    @Test
     fun aLockedFutureDayCountsWithItsSurplusInsteadOfTheCap() {
         val outlook =
             weekDietOutlook(

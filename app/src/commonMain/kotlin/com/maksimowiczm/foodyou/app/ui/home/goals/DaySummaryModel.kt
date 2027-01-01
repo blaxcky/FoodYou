@@ -50,8 +50,13 @@ internal data class GoalDisplaySummaryModel(
     val energyGoal: Int,
     val showEnergyGoalValue: Boolean,
     val percentageEnergyGoal: Int = energyGoal,
-    /** The week's balance the capped diet goal no longer catches up; null when nothing is left. */
+    /**
+     * The week's own surplus the capped diet goal no longer catches up, so it moves on to the next
+     * week; null when nothing is left.
+     */
     val uncaughtBalanceKcal: Int? = null,
+    /** What stays open of the surplus taken over from the week before and expires on Sunday. */
+    val expiringCarryOverKcal: Int? = null,
 )
 
 @Immutable
@@ -61,6 +66,20 @@ internal data class WeekSummaryModel(
     val totalGoal: Int,
     val today: kotlinx.datetime.LocalDate,
     val dietOutlook: WeekDietOutlook? = null,
+    val carryOver: WeekCarryOverModel? = null,
+)
+
+/**
+ * The surplus the shown week took over from the week before.
+ *
+ * @param dropped Whether the user dropped it; the diet goal then ignores it.
+ * @param editable Whether it can be dropped or taken back, which only the running week allows.
+ */
+@Immutable
+internal data class WeekCarryOverModel(
+    val kcal: Int,
+    val dropped: Boolean,
+    val editable: Boolean,
 )
 
 /**

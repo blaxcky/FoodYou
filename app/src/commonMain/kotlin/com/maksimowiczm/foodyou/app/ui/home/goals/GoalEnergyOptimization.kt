@@ -34,6 +34,7 @@ internal fun optimizedEnergyGoalKcal(
         weeklyBalancingEnabled = weeklyBalancingEnabled,
         maxEnergyDeficitKcal = null,
         minEnergyDeficitKcal = null,
+        carriedOverKcal = 0.0,
     )
         .energyGoalKcal
 
@@ -42,8 +43,14 @@ internal fun optimizedEnergyGoalKcal(
  *
  * @param uncaughtBalanceKcal The energy the remaining open days of the week leave unbalanced because
  *   the diet goal is capped at the maximum daily energy deficit; 0 when the cap does not apply.
+ * @param expiringCarryOverKcal The part of [uncaughtBalanceKcal] the week took over from the week
+ *   before. It expires with the week; only the rest is carried over into the next one.
  */
-internal data class AdjustedEnergyGoal(val energyGoalKcal: Double, val uncaughtBalanceKcal: Double)
+internal data class AdjustedEnergyGoal(
+    val energyGoalKcal: Double,
+    val uncaughtBalanceKcal: Double,
+    val expiringCarryOverKcal: Double = 0.0,
+)
 
 internal fun adjustedEnergyGoalKcal(
     selectedDate: LocalDate,
@@ -55,6 +62,7 @@ internal fun adjustedEnergyGoalKcal(
     weeklyBalancingEnabled: Boolean = true,
     maxEnergyDeficitKcal: Double? = null,
     minEnergyDeficitKcal: Double? = null,
+    carriedOverKcal: Double = 0.0,
 ): Double =
     adjustedEnergyGoal(
             selectedDate = selectedDate,
@@ -66,14 +74,18 @@ internal fun adjustedEnergyGoalKcal(
             weeklyBalancingEnabled = weeklyBalancingEnabled,
             maxEnergyDeficitKcal = maxEnergyDeficitKcal,
             minEnergyDeficitKcal = minEnergyDeficitKcal,
+            carriedOverKcal = carriedOverKcal,
         )
         .energyGoalKcal
 
 /**
  * The balanced goal. In diet mode (a positive [dailyEnergyDeficitKcal]) [maxEnergyDeficitKcal] caps
  * how far the catch-up lowers the goal: it never goes more than that below [baseEnergyGoalKcal], and
- * never above the plain diet target. What the cap leaves uncaught is not carried anywhere; the balance
- * starts over every Monday, so one excessive day cannot make the rest of the week unreachable.
+ * never above the plain diet target, so one excessive day cannot make the rest of the week
+ * unreachable. What the cap leaves uncaught moves on to the next week once, see [dietCarryOverKcal].
+ *
+ * [carriedOverKcal] is the surplus this week took over that way. It adds to the week's balance from
+ * Monday on, in diet mode only.
  *
  * [minEnergyDeficitKcal] is the opposite limit: however far the week is ahead, the diet goal stays at
  * least that much below [baseEnergyGoalKcal]. It never asks for more than the plain diet target.
@@ -88,6 +100,7 @@ internal fun adjustedEnergyGoal(
     weeklyBalancingEnabled: Boolean = true,
     maxEnergyDeficitKcal: Double? = null,
     minEnergyDeficitKcal: Double? = null,
+    carriedOverKcal: Double = 0.0,
 ): AdjustedEnergyGoal =
     balancedEnergyGoal(
         selectedDate = selectedDate,
@@ -100,6 +113,7 @@ internal fun adjustedEnergyGoal(
         weeklyBalancingEnabled = weeklyBalancingEnabled,
         maxEnergyDeficitKcal = maxEnergyDeficitKcal,
         minEnergyDeficitKcal = minEnergyDeficitKcal,
+        carriedOverKcal = carriedOverKcal,
     )
 
 internal fun energyGoalDiffersFromBase(
@@ -127,6 +141,7 @@ private fun balancedEnergyGoal(
     weeklyBalancingEnabled: Boolean,
     maxEnergyDeficitKcal: Double?,
     minEnergyDeficitKcal: Double?,
+    carriedOverKcal: Double,
 ): AdjustedEnergyGoal {
     val dailyTarget = baseEnergyGoalKcal - dailyEnergyDeficitKcal
     val unadjusted = AdjustedEnergyGoal(energyGoalKcal = dailyTarget, uncaughtBalanceKcal = 0.0)
@@ -149,9 +164,10 @@ private fun balancedEnergyGoal(
                     (day.baseEnergyGoalKcal + day.burnedEnergyKcal - dayDeficit))
                 .coerceAtLeast(0.0)
         }
+    val carryOver = if (dietMode) carriedOverKcal.coerceAtLeast(0.0) else 0.0
     val adjustmentBalance =
         if (includeExtraSavings) {
-            actualBalance + plannedSurplus
+            actualBalance + plannedSurplus + carryOver
         } else {
             (actualBalance + plannedSurplus).coerceAtLeast(0.0)
         }
@@ -192,9 +208,17 @@ private fun balancedEnergyGoal(
         maxDeficit?.let { baseEnergyGoalKcal - maxOf(it, dailyEnergyDeficitKcal) }
             ?: return AdjustedEnergyGoal(energyGoalKcal = balancedGoal, uncaughtBalanceKcal = 0.0)
     return if (balancedGoal < floor) {
+        val uncaughtBalance = (floor - balancedGoal) * unplannedOpenDays
+        // Savings pay off the surplus taken over first, as in dietCarryOverKcal.
+        val savings =
+            previousDays.sumOf {
+                (-it.dietBalanceKcal(dailyEnergyDeficitKcal)).coerceAtLeast(0.0)
+            } + (dailyTarget - floor) * unplannedOpenDays
         AdjustedEnergyGoal(
             energyGoalKcal = floor,
-            uncaughtBalanceKcal = (floor - balancedGoal) * unplannedOpenDays,
+            uncaughtBalanceKcal = uncaughtBalance,
+            expiringCarryOverKcal =
+                (carryOver - savings).coerceAtLeast(0.0).coerceAtMost(uncaughtBalance),
         )
     } else {
         AdjustedEnergyGoal(energyGoalKcal = balancedGoal, uncaughtBalanceKcal = 0.0)
@@ -204,6 +228,10 @@ private fun balancedEnergyGoal(
 private fun GoalEnergyOptimizationDay.simulatedConsumedEnergyKcal(): Double =
     lockedSurplusKcal?.let { baseEnergyGoalKcal + burnedEnergyKcal + it }
         ?: consumedEnergyKcal
+
+/** The day's energy against its diet target, burned energy included; negative below it. */
+internal fun GoalEnergyOptimizationDay.dietBalanceKcal(defaultDietEnergyDeficitKcal: Double): Double =
+    normalBalanceKcal() + (dietEnergyDeficitKcal ?: defaultDietEnergyDeficitKcal)
 
 /** The day's energy against its normal goal, burned energy included; negative below it. */
 private fun GoalEnergyOptimizationDay.normalBalanceKcal(): Double =
@@ -222,6 +250,8 @@ private fun GoalEnergyOptimizationDay.normalBalanceKcal(): Double =
  *
  * @param weekDays The days of the week from Monday up to and including [today].
  * @param plannedFutureDays The days of the week after [today].
+ * @param carriedOverKcal The surplus the week took over from the week before; it lowers the week's
+ *   diet target by as much.
  */
 internal fun weekDietOutlook(
     today: LocalDate,
@@ -229,6 +259,7 @@ internal fun weekDietOutlook(
     plannedFutureDays: List<GoalEnergyOptimizationDay>,
     dietEnergyDeficitKcal: Double,
     maxEnergyDeficitKcal: Double?,
+    carriedOverKcal: Double = 0.0,
 ): WeekDietOutlook? {
     val cap = maxEnergyDeficitKcal?.takeIf { it > 0.0 } ?: return null
     if (dietEnergyDeficitKcal <= 0.0) return null
@@ -255,7 +286,8 @@ internal fun weekDietOutlook(
         -(previousDays.sumOf { it.deficitKcal() } +
             plannedFutureDays.sumOf { it.deficitKcal() } +
             unlistedDays * dietEnergyDeficitKcal +
-            todayDay.deficitKcal())
+            todayDay.deficitKcal() +
+            carriedOverKcal)
     val overDietGoal = roundedEnergyKcal(bestCase - dietTarget).takeIf { it > 0 } ?: return null
     return WeekDietOutlook(bestCaseKcal = roundedEnergyKcal(bestCase), overDietGoalKcal = overDietGoal)
 }

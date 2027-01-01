@@ -49,6 +49,7 @@ internal fun calorieWidgetModel(
     optimizedGoalEnabled: Boolean = true,
     maxEnergyDeficitKcal: Double? = null,
     minEnergyDeficitKcal: Double? = null,
+    dietCarryOverKcal: Double = 0.0,
     markerGapDegrees: Int = DEFAULT_GOAL_GAUGE_MARKER_GAP_DEGREES,
     dietLabelSizePercent: Int = DEFAULT_GOAL_GAUGE_DIET_LABEL_SIZE_PERCENT,
     capMarkerStyle: GoalGaugeCapMarkerStyle = GoalGaugeCapMarkerStyle.Teardrop,
@@ -76,6 +77,7 @@ internal fun calorieWidgetModel(
                 weeklyBalancingEnabled = weeklyBalancingEnabled,
                 maxEnergyDeficitKcal = maxEnergyDeficitKcal,
                 minEnergyDeficitKcal = minEnergyDeficitKcal,
+                carriedOverKcal = dietCarryOverKcal,
             )
         }
 

@@ -36,6 +36,7 @@ import com.maksimowiczm.foodyou.settings.domain.entity.HomeCard
 import com.maksimowiczm.foodyou.settings.domain.entity.LockedDaySurplus
 import com.maksimowiczm.foodyou.settings.domain.entity.NutrientsOrder
 import com.maksimowiczm.foodyou.settings.domain.entity.Settings
+import com.maksimowiczm.foodyou.settings.domain.entity.WeekDietCarryOver
 import com.maksimowiczm.foodyou.settings.domain.entity.WeeklyGoalBalancing
 import com.maksimowiczm.foodyou.weight.domain.entity.DailyWeightEntry
 import com.maksimowiczm.foodyou.weight.domain.entity.WeightGoal
@@ -52,6 +53,7 @@ import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.UnconfinedTestDispatcher
 import kotlinx.coroutines.test.advanceUntilIdle
@@ -276,6 +278,105 @@ class GoalsViewModelTest {
             model.goalDisplaySummaries.map { it.mode },
         )
         assertEquals(normal.energyGoal - 550, diet.energyGoal)
+    }
+
+    // Every day of the week before Today, July 6 to 12, 100 kcal over the diet target.
+    private fun settingsWithSurplusLastWeek() =
+        defaultSettings().copy(
+            dietEnergyDeficitKcal = 100.0,
+            lockedDaySurpluses = List(7) { LockedDaySurplus(LocalDate(2026, 7, 6 + it), 0.0) },
+        )
+
+    private val thisMonday = LocalDate(2026, 7, 13)
+
+    @Test
+    fun lastWeeksSurplusLowersTheDietGoalAndIsRecordedForNextWeek() = runViewModelTest {
+        val repository = InMemoryPreferencesRepository(settingsWithSurplusLastWeek())
+        val viewModel = createViewModel(settingsRepository = repository)
+        viewModel.setDate(thisMonday)
+        backgroundScope.launch { viewModel.model.collect {} }
+        advanceUntilIdle()
+        val model = assertNotNull(viewModel.model.value)
+
+        fun goal(mode: CardGoalDisplayMode) =
+            model.goalDisplaySummaries.first { it.mode == mode }.energyGoal
+        assertEquals(1_800, goal(CardGoalDisplayMode.Diet))
+        assertEquals(2_000, goal(CardGoalDisplayMode.Optimized))
+        assertEquals(
+            WeekCarryOverModel(kcal = 700, dropped = false, editable = true),
+            viewModel.weekModel.value?.carryOver,
+        )
+        // The week's own sum stays as it is.
+        assertEquals(6_600, viewModel.weekModel.value?.totalGoal)
+        assertEquals(
+            listOf(WeekDietCarryOver(thisMonday, 700.0)),
+            repository.observe().first().dietCarryOvers,
+        )
+    }
+
+    @Test
+    fun droppingTheCarryOverRestoresThePlainDietGoalUntilItIsTakenBack() = runViewModelTest {
+        val repository = InMemoryPreferencesRepository(settingsWithSurplusLastWeek())
+        val viewModel = createViewModel(settingsRepository = repository)
+        viewModel.setDate(thisMonday)
+        backgroundScope.launch { viewModel.model.collect {} }
+        fun dietGoal() =
+            viewModel.model.value
+                ?.goalDisplaySummaries
+                ?.first { it.mode == CardGoalDisplayMode.Diet }
+                ?.energyGoal
+        advanceUntilIdle()
+
+        viewModel.dropDietCarryOver()
+        advanceUntilIdle()
+        assertEquals(1_900, dietGoal())
+        assertEquals(true, viewModel.weekModel.value?.carryOver?.dropped)
+        assertEquals(700, viewModel.weekModel.value?.carryOver?.kcal)
+        // Next week must not take the dropped surplus for one that was caught up.
+        assertEquals(emptyList(), repository.observe().first().dietCarryOvers)
+
+        viewModel.restoreDietCarryOver()
+        advanceUntilIdle()
+        assertEquals(1_800, dietGoal())
+        assertEquals(
+            listOf(WeekDietCarryOver(thisMonday, 700.0)),
+            repository.observe().first().dietCarryOvers,
+        )
+    }
+
+    @Test
+    fun aWeekWithoutBalancingPassesNothingOn() = runViewModelTest {
+        val viewModel =
+            createViewModel(
+                settingsWithSurplusLastWeek()
+                    .copy(
+                        weeklyGoalBalancing =
+                            WeeklyGoalBalancing.PausedForWeek(LocalDate(2026, 7, 6))
+                    )
+            )
+        viewModel.setDate(Today)
+        advanceUntilIdle()
+
+        assertNotNull(viewModel.weekModel.value)
+        assertEquals(null, viewModel.weekModel.value?.carryOver)
+    }
+
+    @Test
+    fun aPastWeekShowsTheCarryOverItWasBalancedWith() = runViewModelTest {
+        val viewModel =
+            createViewModel(
+                settingsWithSurplusLastWeek()
+                    .copy(
+                        dietCarryOvers = listOf(WeekDietCarryOver(LocalDate(2026, 7, 6), 350.0))
+                    )
+            )
+        viewModel.setDate(LocalDate(2026, 7, 8))
+        advanceUntilIdle()
+
+        assertEquals(
+            WeekCarryOverModel(kcal = 350, dropped = false, editable = false),
+            viewModel.weekModel.value?.carryOver,
+        )
     }
 
     @Test

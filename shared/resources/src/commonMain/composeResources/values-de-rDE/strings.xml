@@ -320,7 +320,7 @@
     <string name="locked_day_status">Gesperrter Tag</string>
     <string name="locked_day_long_click_description">Tag sperren oder bearbeiten</string>
     <string name="weekly_goal_balancing_title">Wochenausgleich</string>
-    <string name="weekly_goal_balancing_description">Liegst du an einem Tag über dem Ziel, sinken Diät- und Optimiert-Ziel der restlichen Wochentage, damit die Woche noch aufgeht.</string>
+    <string name="weekly_goal_balancing_description">Liegst du an einem Tag über dem Ziel, sinken Diät- und Optimiert-Ziel der restlichen Wochentage, damit die Woche noch aufgeht. Was bis Sonntag offen bleibt, geht beim Diät-Ziel einmal in die nächste Woche über.</string>
     <string name="weekly_goal_balancing_enabled">An</string>
     <string name="weekly_goal_balancing_enabled_description">Das Tagesziel gleicht die Woche aus.</string>
     <string name="weekly_goal_balancing_paused_week">Für diese Woche aus</string>
@@ -448,6 +448,7 @@
     <string name="action_move_selected_entries">Verschieben</string>
     <string name="action_close">Schließen</string>
     <string name="action_discard">Verwerfen</string>
+    <string name="action_undo">Rückgängig</string>
     <string name="action_translate">Übersetzen</string>
     <string name="action_enable_camera_flash">Kamerablitz aktivieren</string>
     <string name="action_disable_camera_flash">Kamerablitz deaktivieren</string>
@@ -968,7 +969,7 @@
     <string name="daily_goals_deficit_formula_hint">Rechnet mit 7700 kcal pro Kilogramm Körperfett.</string>
     <string name="daily_goals_catch_up_cap_title">Aufholen begrenzen</string>
     <string name="daily_goals_catch_up_cap_enabled">Diätziel begrenzen</string>
-    <string name="daily_goals_catch_up_cap_description">Nach einem Tag über dem Ziel sinkt das Diätziel der restlichen Wochentage höchstens so weit unter das Normalziel. Was übrig bleibt, verfällt am Montag. Das Optimiert-Ziel zeigt weiterhin die ganze Bilanz.</string>
+    <string name="daily_goals_catch_up_cap_description">Nach einem Tag über dem Ziel sinkt das Diätziel der restlichen Wochentage höchstens so weit unter das Normalziel. Was übrig bleibt, geht einmal in die nächste Woche über und verfällt danach. Das Optimiert-Ziel zeigt weiterhin die ganze Bilanz.</string>
     <string name="label_max_daily_energy_deficit">Max. Defizit pro Tag</string>
     <string name="daily_goals_catch_up_cap_supporting">Holt zusätzlich zu deinem Defizit höchstens %1$d kcal am Tag auf. Leitlinien empfehlen 500–600 kcal Defizit.</string>
     <string name="daily_goals_min_deficit_title">Immer etwas sparen</string>
@@ -976,7 +977,10 @@
     <string name="daily_goals_min_deficit_description">Auch wenn du der Woche voraus bist, bleibt das Diätziel mindestens so weit unter dem Normalziel.</string>
     <string name="label_min_daily_energy_deficit">Min. Defizit pro Tag</string>
     <string name="daily_goals_min_deficit_supporting">Mehr als dein tägliches Defizit wird dadurch nie verlangt.</string>
-    <string name="goals_uncaught_balance">%1$d kcal werden diese Woche nicht mehr aufgeholt</string>
+    <string name="goals_uncaught_balance">%1$d kcal gehen in die nächste Woche über</string>
+    <string name="goals_expiring_carry_over">%1$d kcal aus dem Übertrag verfallen am Sonntag</string>
+    <string name="weekly_carry_over">Übertrag aus der Vorwoche</string>
+    <string name="weekly_carry_over_dropped">Übertrag verworfen</string>
     <string name="weekly_diet_outlook_best_case">bestenfalls</string>
     <string name="weekly_diet_outlook_over_diet_goal">kcal über Diät-Ziel</string>
     <string name="weekly_diet_outlook_description">Diese Woche bestenfalls %1$s kg, %2$s kcal über dem Diät-Ziel</string>

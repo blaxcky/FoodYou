@@ -425,6 +425,24 @@ class CalorieWidgetModelTest {
     }
 
     @Test
+    fun carriedOverSurplusLowersOnlyTheDietGoal() {
+        val model =
+            calorieWidgetModel(
+                today = LocalDate(2026, 11, 16),
+                eatenKcal = 0.0,
+                burnedKcal = 0.0,
+                baseGoalKcal = 2_200.0,
+                dietEnergyDeficitKcal = 500.0,
+                previousDays = emptyList(),
+                maxEnergyDeficitKcal = 800.0,
+                dietCarryOverKcal = 1_400.0,
+            )
+
+        assertEquals(1500, model.dietGoalKcal)
+        assertNull(model.optimizedGoalKcal)
+    }
+
+    @Test
     fun minEnergyDeficitLowersOnlyTheDietGoal() {
         val model =
             calorieWidgetModel(

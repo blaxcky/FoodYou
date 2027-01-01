@@ -16,7 +16,10 @@ import com.maksimowiczm.foodyou.settings.domain.entity.WeeklyDetailsStyle
 import com.maksimowiczm.foodyou.settings.domain.entity.LockedDaySurplus
 import com.maksimowiczm.foodyou.settings.domain.entity.PendingProductPhotoQuality
 import com.maksimowiczm.foodyou.settings.domain.entity.TodayEnergyGoalAdjustment
+import com.maksimowiczm.foodyou.settings.domain.entity.WeekDietCarryOver
 import com.maksimowiczm.foodyou.settings.domain.entity.WeeklyGoalBalancing
+import com.maksimowiczm.foodyou.settings.domain.entity.dietCarryOverKcal
+import com.maksimowiczm.foodyou.settings.domain.entity.withDietCarryOver
 import com.maksimowiczm.foodyou.settings.domain.entity.effectiveDietEnergyDeficitKcal
 import com.maksimowiczm.foodyou.settings.domain.entity.effectiveTodayEnergyGoalAdjustment
 import com.maksimowiczm.foodyou.settings.domain.entity.weeklyGoalBalancingEnabled
@@ -194,6 +197,34 @@ class DataStoreSettingsRepositoryTest {
 
         assertEquals(500.0, settings.defaultLockedDaySurplusKcal)
         assertEquals(emptyList(), settings.lockedDaySurpluses)
+    }
+
+    @Test
+    fun dietCarryOversAndTheDroppedWeekRoundTripThroughDataStore() = runTest {
+        val repository = DataStoreSettingsRepository(InMemoryPreferencesDataStore())
+        val monday = LocalDate(2026, 11, 16)
+        val nextMonday = LocalDate(2026, 11, 23)
+        assertEquals(emptyList(), repository.observe().first().dietCarryOvers)
+        assertNull(repository.observe().first().droppedDietCarryOverWeekStart)
+
+        repository.update {
+            withDietCarryOver(monday, 1_500.5)
+                .withDietCarryOver(nextMonday, 300.0)
+                .copy(droppedDietCarryOverWeekStart = nextMonday)
+        }
+        val settings = repository.observe().first()
+        assertEquals(1_500.5, settings.dietCarryOverKcal(LocalDate(2026, 11, 22)))
+        assertEquals(300.0, settings.dietCarryOverKcal(nextMonday))
+        assertEquals(nextMonday, settings.droppedDietCarryOverWeekStart)
+
+        repository.update {
+            withDietCarryOver(nextMonday, 0.0).copy(droppedDietCarryOverWeekStart = null)
+        }
+        assertEquals(
+            listOf(WeekDietCarryOver(monday, 1_500.5)),
+            repository.observe().first().dietCarryOvers,
+        )
+        assertNull(repository.observe().first().droppedDietCarryOverWeekStart)
     }
 
     @Test

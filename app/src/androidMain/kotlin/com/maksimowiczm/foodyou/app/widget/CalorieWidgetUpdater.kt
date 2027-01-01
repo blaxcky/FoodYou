@@ -13,6 +13,7 @@ import com.maksimowiczm.foodyou.app.infrastructure.android.ACTION_OPEN_HOME
 import com.maksimowiczm.foodyou.app.infrastructure.android.MainActivity
 import com.maksimowiczm.foodyou.app.infrastructure.android.barcodeScanIntent
 import com.maksimowiczm.foodyou.app.infrastructure.android.quickCaptureCameraIntent
+import com.maksimowiczm.foodyou.app.ui.home.goals.DietCarryOverSource
 import com.maksimowiczm.foodyou.app.ui.home.goals.GoalEnergyOptimizationDay
 import com.maksimowiczm.foodyou.app.ui.home.goals.startOfWeek
 import com.maksimowiczm.foodyou.common.domain.date.DateProvider
@@ -105,6 +106,11 @@ internal class CalorieWidgetUpdater(
                 )
             }
 
+        val dietCarryOver =
+            DietCarryOverSource(observeDiaryMealsUseCase, goalsRepository, activityRepository)
+                .observe(today, settings)
+                .first()
+
         return calorieWidgetModel(
             today = today,
             eatenKcal = facts.energy.value ?: 0.0,
@@ -120,6 +126,7 @@ internal class CalorieWidgetUpdater(
             optimizedGoalEnabled = settings.optimizedGoalEnabled,
             maxEnergyDeficitKcal = settings.maxEnergyDeficitKcal,
             minEnergyDeficitKcal = settings.minEnergyDeficitKcal,
+            dietCarryOverKcal = dietCarryOver.effectiveKcal,
             markerGapDegrees = settings.widgetGaugeMarkerGapDegrees,
             dietLabelSizePercent = settings.widgetGaugeDietLabelSizePercent,
             capMarkerStyle = settings.goalGaugeCapMarkerStyle,

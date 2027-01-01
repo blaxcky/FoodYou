@@ -44,6 +44,7 @@ import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -69,6 +70,7 @@ import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.IntOffset
@@ -102,7 +104,12 @@ import foodyou.app.generated.resources.goal_display_mode_normal
 import foodyou.app.generated.resources.goal_display_mode_optimized
 import foodyou.app.generated.resources.goal_fat
 import foodyou.app.generated.resources.goal_goal
+import foodyou.app.generated.resources.action_discard
+import foodyou.app.generated.resources.action_undo
+import foodyou.app.generated.resources.goals_expiring_carry_over
 import foodyou.app.generated.resources.goals_uncaught_balance
+import foodyou.app.generated.resources.weekly_carry_over
+import foodyou.app.generated.resources.weekly_carry_over_dropped
 import foodyou.app.generated.resources.goal_left
 import foodyou.app.generated.resources.goal_protein
 import foodyou.app.generated.resources.goal_reached_percentage
@@ -313,6 +320,8 @@ internal fun WeeklyGoalsCard(
             chartEnabled = chartEnabled,
             detailsStyle = detailsStyle,
             latestWeight = latestWeight,
+            onDropCarryOver = viewModel::dropDietCarryOver,
+            onRestoreCarryOver = viewModel::restoreDietCarryOver,
             onWeightClick = onWeightClick,
             onWeightEntryClick = onWeightEntryClick,
             modifier = modifier,
@@ -444,16 +453,18 @@ internal fun GoalsCard(
             gaugeMarkerGapDegrees = gaugeMarkerGapDegrees,
             modifier = Modifier.fillMaxWidth(),
         ) {
-            val uncaughtBalanceKcal =
+            val dietSummary =
                 summaries
                     .firstOrNull { it.mode == GoalDisplayMode.Diet }
-                    ?.uncaughtBalanceKcal
                     ?.takeIf {
                         goalCardModeSwitchingEnabled &&
                             displayedGoalCardView.toGoalDisplayMode() == GoalDisplayMode.Diet
                     }
-            if (uncaughtBalanceKcal != null) {
-                UncaughtBalanceHint(uncaughtBalanceKcal)
+            dietSummary?.uncaughtBalanceKcal?.let {
+                UncaughtBalanceHint(stringResource(Res.string.goals_uncaught_balance, it))
+            }
+            dietSummary?.expiringCarryOverKcal?.let {
+                UncaughtBalanceHint(stringResource(Res.string.goals_expiring_carry_over, it))
             }
             MacroGoalsFooter(
                 proteins = proteins,
@@ -470,12 +481,12 @@ internal fun GoalsCard(
     }
 }
 
-/** Says how much of the week's balance the capped diet goal no longer catches up. */
+/** Says what becomes of the balance the capped diet goal no longer catches up this week. */
 @Composable
-private fun UncaughtBalanceHint(uncaughtBalanceKcal: Int) {
+private fun UncaughtBalanceHint(text: String) {
     Spacer(Modifier.height(8.dp))
     Text(
-        text = stringResource(Res.string.goals_uncaught_balance, uncaughtBalanceKcal),
+        text = text,
         modifier = Modifier.fillMaxWidth(),
         style = MaterialTheme.typography.bodySmall,
         color = MaterialTheme.colorScheme.onSurfaceVariant,
@@ -570,6 +581,8 @@ private fun WeeklyGoalsContent(
     chartEnabled: Boolean,
     detailsStyle: WeeklyDetailsStyle,
     latestWeight: LatestWeightState,
+    onDropCarryOver: () -> Unit,
+    onRestoreCarryOver: () -> Unit,
     onWeightClick: () -> Unit,
     onWeightEntryClick: () -> Unit,
     modifier: Modifier = Modifier,
@@ -591,6 +604,13 @@ private fun WeeklyGoalsContent(
             if (model.days.isNotEmpty()) {
                 Column(modifier = Modifier.fillMaxWidth()) {
                     WeeklyGoalsHeader(model)
+                    model.carryOver?.let {
+                        WeeklyCarryOverRow(
+                            carryOver = it,
+                            onDrop = onDropCarryOver,
+                            onRestore = onRestoreCarryOver,
+                        )
+                    }
                     Column(
                         modifier =
                             Modifier.fillMaxWidth()
@@ -670,6 +690,60 @@ internal fun WeeklyGoalsHeader(model: WeekSummaryModel, modifier: Modifier = Mod
         }
         if (model.days.isNotEmpty()) {
             WeeklySumSoFar(sum = model.days.sumOf { it.difference })
+        }
+    }
+}
+
+/**
+ * The surplus taken over from last week. It stays apart from the week's own sum, and once dropped
+ * it stays visible so it can be taken back.
+ */
+@Composable
+internal fun WeeklyCarryOverRow(
+    carryOver: WeekCarryOverModel,
+    onDrop: () -> Unit,
+    onRestore: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    Row(
+        modifier = modifier.fillMaxWidth().padding(start = 24.dp, end = 12.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Column(modifier = Modifier.weight(1f).semantics(mergeDescendants = true) {}) {
+            Text(
+                text = "${carryOver.kcal.signedGroupedDigits()} kcal",
+                color = if (carryOver.dropped) GoalsMutedTextColor else WeeklyOverGoalTextColor,
+                style =
+                    MaterialTheme.typography.bodyMedium.copy(
+                        fontFamily = interNumberFontFamily(),
+                        fontWeight = FontWeight.Medium,
+                        textDecoration =
+                            if (carryOver.dropped) TextDecoration.LineThrough else null,
+                    ),
+                maxLines = 1,
+            )
+            Text(
+                text =
+                    stringResource(
+                        if (carryOver.dropped) Res.string.weekly_carry_over_dropped
+                        else Res.string.weekly_carry_over
+                    ),
+                color = GoalsMutedTextColor,
+                style = MaterialTheme.typography.labelMedium,
+            )
+        }
+        if (carryOver.editable) {
+            TextButton(
+                onClick = if (carryOver.dropped) onRestore else onDrop,
+                colors = ButtonDefaults.textButtonColors(contentColor = GoalsProgressColor),
+            ) {
+                Text(
+                    stringResource(
+                        if (carryOver.dropped) Res.string.action_undo
+                        else Res.string.action_discard
+                    )
+                )
+            }
         }
     }
 }

@@ -20,10 +20,14 @@ import com.maksimowiczm.foodyou.settings.domain.entity.effectiveDietEnergyDefici
 import com.maksimowiczm.foodyou.settings.domain.entity.weeklyGoalBalancingEnabled
 import com.maksimowiczm.foodyou.settings.domain.entity.weeklyGoalBalancingPausedForWeekOf
 import com.maksimowiczm.foodyou.settings.domain.entity.effectiveTodayEnergyGoalAdjustment
+import com.maksimowiczm.foodyou.settings.domain.entity.dietCarryOverKcal
 import com.maksimowiczm.foodyou.settings.domain.entity.lockedDaySurplus
+import com.maksimowiczm.foodyou.settings.domain.entity.withDietCarryOver
 import com.maksimowiczm.foodyou.weight.domain.repository.WeightRepository
 import kotlin.math.roundToInt
+import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.SharedFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
@@ -33,6 +37,7 @@ import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.shareIn
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
@@ -214,6 +219,61 @@ internal class GoalsViewModel(
         }
     }
 
+    private val dietCarryOverSource =
+        DietCarryOverSource(
+            observeDiaryMealsUseCase = observeDiaryMealsUseCase,
+            goalsRepository = goalsRepository,
+            activityRepository = activityRepository,
+        )
+
+    /** The surplus the running week took over from the week before. */
+    private val currentDietCarryOver: SharedFlow<DietCarryOver> =
+        combine(dateProvider.observeDate(), settingsRepository.observe(), ::Pair)
+            .flatMapLatest { (today, settings) -> dietCarryOverSource.observe(today, settings) }
+            .distinctUntilChanged()
+            .shareIn(scope = viewModelScope, started = SharingStarted.Eagerly, replay = 1)
+
+    init {
+        // Next week needs to know what this week started with, see dietCarryOverKcal.
+        viewModelScope.launch {
+            currentDietCarryOver.collect { carryOver ->
+                val recorded =
+                    settingsRepository.observe().first().dietCarryOverKcal(carryOver.weekStart)
+                if (recorded != carryOver.effectiveKcal) {
+                    settingsRepository.update {
+                        withDietCarryOver(carryOver.weekStart, carryOver.effectiveKcal)
+                    }
+                }
+            }
+        }
+    }
+
+    fun dropDietCarryOver() = setDroppedDietCarryOverWeek { it.startOfWeek() }
+
+    fun restoreDietCarryOver() = setDroppedDietCarryOverWeek { null }
+
+    private fun setDroppedDietCarryOverWeek(weekStart: (today: LocalDate) -> LocalDate?) {
+        viewModelScope.launch {
+            val dropped = weekStart(dateProvider.now().date)
+            settingsRepository.update { copy(droppedDietCarryOverWeekStart = dropped) }
+            updateCalorieWidgetValues()
+        }
+    }
+
+    /** The surplus [date]'s week took over; a past week keeps the one it was balanced with. */
+    private fun observeDietCarryOver(
+        date: LocalDate,
+        today: LocalDate,
+        settings: Settings,
+    ): Flow<DietCarryOver> {
+        val weekStart = date.startOfWeek()
+        return if (weekStart == today.startOfWeek()) {
+            currentDietCarryOver
+        } else {
+            flowOf(DietCarryOver(weekStart = weekStart, kcal = settings.dietCarryOverKcal(date)))
+        }
+    }
+
     val model: StateFlow<DaySummaryModel?> =
         combine(dateState.filterNotNull(), dateProvider.observeDate(), settingsRepository.observe()) {
                 selectedDate,
@@ -338,10 +398,12 @@ internal class GoalsViewModel(
                         ) { it.toList() }
                     }
 
-                combine(selectedDay, previousDaySummaries, plannedFutureDaySummaries) {
-                        day,
-                        previous,
-                        plannedFuture ->
+                combine(
+                    selectedDay,
+                    previousDaySummaries,
+                    plannedFutureDaySummaries,
+                    observeDietCarryOver(date, today, settings),
+                ) { day, previous, plannedFuture, carryOver ->
                     val goalDisplaySummaries =
                         availableGoalDisplayModes.map { mode ->
                             mode.summary(
@@ -354,6 +416,7 @@ internal class GoalsViewModel(
                                 weeklyBalancingEnabled = weeklyBalancingEnabled,
                                 maxEnergyDeficitKcal = settings.maxEnergyDeficitKcal,
                                 minEnergyDeficitKcal = settings.minEnergyDeficitKcal,
+                                carriedOverKcal = carryOver.effectiveKcal,
                             )
                         }
                     val selectedGoalDisplaySummary =
@@ -524,7 +587,11 @@ internal class GoalsViewModel(
                         }
                     }
 
-                combine(combine(dayFlows) { it.toList() }, plannedFutureDays) { days, plannedFuture ->
+                combine(
+                    combine(dayFlows) { it.toList() },
+                    plannedFutureDays,
+                    observeDietCarryOver(selectedDate, today, settings),
+                ) { days, plannedFuture, carryOver ->
                     val summaries = days.map { it.first }
                     WeekSummaryModel(
                         days = summaries,
@@ -540,10 +607,21 @@ internal class GoalsViewModel(
                                     dietEnergyDeficitKcal =
                                         settings.effectiveDietEnergyDeficitKcal(today) ?: 0.0,
                                     maxEnergyDeficitKcal = settings.maxEnergyDeficitKcal,
+                                    carriedOverKcal = carryOver.effectiveKcal,
                                 )
                             } else {
                                 null
                             },
+                        carryOver =
+                            roundedEnergyKcal(carryOver.kcal)
+                                .takeIf { it > 0 }
+                                ?.let {
+                                    WeekCarryOverModel(
+                                        kcal = it,
+                                        dropped = carryOver.dropped,
+                                        editable = dates.last() == today,
+                                    )
+                                },
                     )
                 }
             }
@@ -718,6 +796,7 @@ internal fun GoalDisplayMode.summary(
     weeklyBalancingEnabled: Boolean,
     maxEnergyDeficitKcal: Double?,
     minEnergyDeficitKcal: Double? = null,
+    carriedOverKcal: Double = 0.0,
 ): GoalDisplaySummaryModel {
     val adjustedGoal =
         if (this != GoalDisplayMode.Normal) {
@@ -739,6 +818,7 @@ internal fun GoalDisplayMode.summary(
                     maxEnergyDeficitKcal.takeIf { this == GoalDisplayMode.Diet },
                 minEnergyDeficitKcal =
                     minEnergyDeficitKcal.takeIf { this == GoalDisplayMode.Diet },
+                carriedOverKcal = if (this == GoalDisplayMode.Diet) carriedOverKcal else 0.0,
             )
         } else {
             null
@@ -766,6 +846,10 @@ internal fun GoalDisplayMode.summary(
                 baseEnergyGoalKcal = baseEnergyGoalKcal,
             ),
         uncaughtBalanceKcal =
-            adjustedGoal?.uncaughtBalanceKcal?.let(::roundedEnergyKcal)?.takeIf { it > 0 },
+            adjustedGoal
+                ?.let { roundedEnergyKcal(it.uncaughtBalanceKcal - it.expiringCarryOverKcal) }
+                ?.takeIf { it > 0 },
+        expiringCarryOverKcal =
+            adjustedGoal?.expiringCarryOverKcal?.let(::roundedEnergyKcal)?.takeIf { it > 0 },
     )
 }

@@ -28,6 +28,7 @@ import com.maksimowiczm.foodyou.settings.domain.entity.GOAL_GAUGE_SIZE_PERCENT_R
 import com.maksimowiczm.foodyou.settings.domain.entity.GOAL_GAUGE_STROKE_WIDTH_PERCENT_RANGE
 import com.maksimowiczm.foodyou.settings.domain.entity.GoalDisplayMode
 import com.maksimowiczm.foodyou.settings.domain.entity.GoalGaugeCapMarkerStyle
+import com.maksimowiczm.foodyou.settings.domain.entity.WeekDietCarryOver
 import com.maksimowiczm.foodyou.settings.domain.entity.WeeklyGoalBalancing
 import com.maksimowiczm.foodyou.settings.domain.entity.HomeCard
 import com.maksimowiczm.foodyou.settings.domain.entity.LockedDaySurplus
@@ -147,6 +148,11 @@ internal class DataStoreSettingsRepository(dataStore: DataStore<Preferences>) :
                     ?.takeIf { it.isFinite() && it >= 0.0 }
                     ?: DEFAULT_LOCKED_DAY_SURPLUS_KCAL,
             lockedDaySurpluses = this.getLockedDaySurpluses(),
+            dietCarryOvers = this.getDietCarryOvers(),
+            droppedDietCarryOverWeekStart =
+                this[SettingsPreferencesKeys.droppedDietCarryOverWeekStartEpochDay]?.let {
+                    LocalDate.fromEpochDays(it.toInt())
+                },
             quickCaptureAggregateSameFoods =
                 this[SettingsPreferencesKeys.quickCaptureAggregateSameFoods] ?: false,
         )
@@ -257,6 +263,11 @@ internal class DataStoreSettingsRepository(dataStore: DataStore<Preferences>) :
             updated.defaultLockedDaySurplusKcal.takeIf { it.isFinite() && it >= 0.0 }
                 ?: DEFAULT_LOCKED_DAY_SURPLUS_KCAL
         setLockedDaySurpluses(updated.lockedDaySurpluses)
+        setDietCarryOvers(updated.dietCarryOvers)
+        setWithNull(
+            SettingsPreferencesKeys.droppedDietCarryOverWeekStartEpochDay,
+            updated.droppedDietCarryOverWeekStart?.toEpochDays(),
+        )
         this[SettingsPreferencesKeys.quickCaptureAggregateSameFoods] =
             updated.quickCaptureAggregateSameFoods
     }
@@ -414,6 +425,25 @@ private fun Preferences.getLockedDaySurpluses(): List<LockedDaySurplus> =
         .associateBy { it.date }
         .values
         .sortedBy { it.date }
+
+private fun MutablePreferences.setDietCarryOvers(value: List<WeekDietCarryOver>) {
+    val serialized =
+        value
+            .filter { it.kcal.isFinite() && it.kcal > 0.0 }
+            .joinToString(",") { "${it.weekStart.toEpochDays()}:${it.kcal}" }
+    setWithNull(SettingsPreferencesKeys.dietCarryOvers, serialized.takeIf(String::isNotEmpty))
+}
+
+private fun Preferences.getDietCarryOvers(): List<WeekDietCarryOver> =
+    this[SettingsPreferencesKeys.dietCarryOvers]?.split(',').orEmpty().mapNotNull { entry ->
+        val parts = entry.split(':')
+        if (parts.size != 2) return@mapNotNull null
+        val epochDay = parts[0].toIntOrNull() ?: return@mapNotNull null
+        val kcal =
+            parts[1].toDoubleOrNull()?.takeIf { it.isFinite() && it > 0.0 }
+                ?: return@mapNotNull null
+        runCatching { WeekDietCarryOver(LocalDate.fromEpochDays(epochDay), kcal) }.getOrNull()
+    }
 
 private fun MutablePreferences.setPendingProductPhotoQuality(value: PendingProductPhotoQuality) =
     setWithNull(SettingsPreferencesKeys.pendingProductPhotoQuality, value.name)
@@ -634,6 +664,9 @@ private object SettingsPreferencesKeys {
     val defaultLockedDaySurplusKcal =
         doublePreferencesKey("settings:defaultLockedDaySurplusKcal")
     val lockedDaySurpluses = stringPreferencesKey("settings:lockedDaySurpluses")
+    val dietCarryOvers = stringPreferencesKey("settings:dietCarryOvers")
+    val droppedDietCarryOverWeekStartEpochDay =
+        longPreferencesKey("settings:droppedDietCarryOverWeekStartEpochDay")
     val quickCaptureAggregateSameFoods =
         booleanPreferencesKey("settings:quickCaptureAggregateSameFoods")
     val firstLaunchEpoch = longPreferencesKey("first_launch_epoch")
