@@ -26,6 +26,7 @@ import com.maksimowiczm.foodyou.fooddiary.domain.entity.DiaryEntry
 import com.maksimowiczm.foodyou.fooddiary.domain.entity.DiaryFoodProduct
 import com.maksimowiczm.foodyou.fooddiary.domain.entity.DiaryFoodRecipe
 import com.maksimowiczm.foodyou.fooddiary.domain.entity.DiaryMeal
+import com.maksimowiczm.foodyou.fooddiary.domain.entity.EatingOutPortion
 import com.maksimowiczm.foodyou.fooddiary.domain.entity.FoodDiaryEntry
 import com.maksimowiczm.foodyou.fooddiary.domain.entity.ManualDiaryEntry
 import com.maksimowiczm.foodyou.fooddiary.domain.entity.MealCardMacro
@@ -40,6 +41,7 @@ import kotlin.math.roundToInt
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.filterNotNull
 import kotlinx.coroutines.flow.first
@@ -48,8 +50,11 @@ import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
+import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import kotlinx.datetime.LocalDate
 
 internal class MealsCardsViewModel(
@@ -67,7 +72,6 @@ internal class MealsCardsViewModel(
 ) : ViewModel() {
     private val dateState = MutableStateFlow<LocalDate?>(null)
     private val _selectedEntries = MutableStateFlow<Set<MealEntrySelectionKey>>(emptySet())
-    private val selectedQuickCaptureProductId = MutableStateFlow<FoodId.Product?>(null)
     val selectedEntries: StateFlow<Set<MealEntrySelectionKey>> = _selectedEntries
 
     val collapsedMealIds: StateFlow<Set<Long>> =
@@ -161,29 +165,32 @@ internal class MealsCardsViewModel(
     val quickCaptureProducts: StateFlow<List<QuickCaptureProductModel>> =
         productRepository
             .observeQuickCaptureProducts()
-            .map { list -> list.map { it.toQuickCaptureProductModel() } }
-            .stateIn(
-                scope = viewModelScope,
-                started = SharingStarted.WhileSubscribed(2_000),
-                initialValue = emptyList(),
-            )
-
-    val selectedQuickCaptureMeasurement: StateFlow<QuickCaptureMeasurementModel?> =
-        selectedQuickCaptureProductId
-            .flatMapLatest { id ->
-                if (id == null) {
-                    flowOf(null)
+            .flatMapLatest { products ->
+                if (products.isEmpty()) {
+                    flowOf(emptyList())
                 } else {
-                    observeMeasurementSuggestionsUseCase.observeLatestOrDefault(id).map {
-                        QuickCaptureMeasurementModel(productId = id, measurement = it)
+                    combine(
+                        products.map { product ->
+                            observeMeasurementSuggestionsUseCase
+                                .observeLatestOrDefault(product.id)
+                                .map { product.toQuickCaptureProductModel(it) }
+                        }
+                    ) {
+                        it.toList()
                     }
                 }
             }
             .stateIn(
                 scope = viewModelScope,
                 started = SharingStarted.WhileSubscribed(2_000),
-                initialValue = null,
+                initialValue = emptyList(),
             )
+
+    private val _quickCaptureState = MutableStateFlow(QuickCaptureState())
+    val quickCaptureState: StateFlow<QuickCaptureState> = _quickCaptureState
+
+    /** Runs the sheet's writes one after another, so quick taps cannot log an entry twice. */
+    private val quickCaptureMutex = Mutex()
 
     fun setDate(date: LocalDate) {
         viewModelScope.launch {
@@ -322,62 +329,139 @@ internal class MealsCardsViewModel(
         }
     }
 
-    fun selectQuickCaptureProduct(product: QuickCaptureProductModel?) {
-        selectedQuickCaptureProductId.value = product?.id
+    /** Sets the amount to log. An entry that is already logged follows the change. */
+    fun setQuickCaptureAmount(product: QuickCaptureProductModel, measurement: Measurement) {
+        _quickCaptureState.update { it.copy(amounts = it.amounts + (product.id to measurement)) }
+        viewModelScope.launch {
+            val updated =
+                quickCaptureMutex.withLock {
+                    val state = _quickCaptureState.value
+                    val logged = state.loggedProducts[product.id] ?: return@withLock false
+                    val entry =
+                        foodEntryRepository.observe(logged.entryId).firstOrNull()
+                            ?: return@withLock false
+                    foodEntryRepository.update(
+                        entry.copy(
+                            measurement = state.amount(product),
+                            updatedAt = dateProvider.now(),
+                        )
+                    )
+                    true
+                }
+            if (updated) updateCalorieWidgetValues()
+        }
     }
 
-    /**
-     * Adds an estimated meal as a manual entry. Only its energy is known; the macros are stored as
-     * 0, like those of a quick add with nothing but energy, so the entry can be edited the same way.
-     */
-    fun createEatingOutEntry(name: String, energyKcal: Double, mealId: Long) {
+    /** Logs the product for the meal, or takes back the entry the open sheet logged before. */
+    fun toggleQuickCaptureProduct(product: QuickCaptureProductModel, mealId: Long) {
         val date = dateState.value ?: return
         viewModelScope.launch {
-            manualEntryRepository.insert(
-                name = name,
-                mealId = mealId,
-                date = date,
-                nutritionFacts =
-                    NutritionFacts(
-                        energy = energyKcal.toNutrientValue(),
-                        proteins = 0.0.toNutrientValue(),
-                        carbohydrates = 0.0.toNutrientValue(),
-                        fats = 0.0.toNutrientValue(),
-                    ),
-                createdAt = dateProvider.now(),
-            )
+            quickCaptureMutex.withLock {
+                val logged = _quickCaptureState.value.loggedProducts[product.id]
+                if (logged != null) {
+                    foodEntryRepository.delete(logged.entryId)
+                    _quickCaptureState.update {
+                        it.copy(loggedProducts = it.loggedProducts - product.id)
+                    }
+                    return@withLock
+                }
+
+                val measurement = _quickCaptureState.value.amount(product)
+                createFoodDiaryEntryUseCase
+                    .createDiaryEntry(
+                        measurement = measurement,
+                        mealId = mealId,
+                        date = date,
+                        food = product.toDiaryProduct(),
+                    )
+                    .onSuccess { entryId ->
+                        _quickCaptureState.update {
+                            it.copy(
+                                // Keeps the logged amount once it also becomes the suggestion.
+                                amounts = mapOf(product.id to measurement) + it.amounts,
+                                loggedProducts =
+                                    it.loggedProducts +
+                                        (product.id to
+                                            QuickCaptureState.LoggedProduct(entryId, measurement)),
+                            )
+                        }
+                        publishCreatedEvent(product.id, measurement)
+                    }
+                    .onError {
+                        error("Failed to create quick-capture entry for product ${product.id}")
+                    }
+            }
             updateCalorieWidgetValues()
         }
     }
 
-    fun createQuickCaptureEntry(
-        product: QuickCaptureProductModel,
-        measurement: Measurement,
+    /**
+     * Logs an estimated meal as a manual entry, or takes it back. A meal has one portion, so another
+     * one replaces the portion the open sheet logged before.
+     *
+     * Only the energy is known; the macros are stored as 0, like those of a quick add with nothing
+     * but energy, so the entry can be edited the same way.
+     */
+    fun toggleEatingOutPortion(
+        portion: EatingOutPortion,
+        name: String,
+        energyKcal: Double,
         mealId: Long,
     ) {
         val date = dateState.value ?: return
         viewModelScope.launch {
-            createFoodDiaryEntryUseCase
-                .createDiaryEntry(
-                    measurement = measurement,
-                    mealId = mealId,
-                    date = date,
-                    food = product.toDiaryProduct(),
-                )
-                .onSuccess {
-                    eventBus.publish(
-                        FoodDiaryEntryCreatedEvent(
-                            foodId = product.id,
-                            timestamp = dateProvider.nowInstant(),
-                            measurement = measurement,
-                        )
-                    )
-                    updateCalorieWidgetValues()
-                }
-                .onError {
-                    error("Failed to create quick-capture diary entry for product ${product.id}")
-                }
+            quickCaptureMutex.withLock {
+                val logged = _quickCaptureState.value.loggedPortion
+                val loggedPortion =
+                    transactionProvider.withTransaction {
+                        logged?.let { manualEntryRepository.delete(it.entryId) }
+                        if (logged?.portion == portion) return@withTransaction null
+                        val entryId =
+                            manualEntryRepository.insert(
+                                name = name,
+                                mealId = mealId,
+                                date = date,
+                                nutritionFacts =
+                                    NutritionFacts(
+                                        energy = energyKcal.toNutrientValue(),
+                                        proteins = 0.0.toNutrientValue(),
+                                        carbohydrates = 0.0.toNutrientValue(),
+                                        fats = 0.0.toNutrientValue(),
+                                    ),
+                                createdAt = dateProvider.now(),
+                            )
+                        QuickCaptureState.LoggedPortion(portion, entryId)
+                    }
+                _quickCaptureState.update { it.copy(loggedPortion = loggedPortion) }
+            }
+            updateCalorieWidgetValues()
         }
+    }
+
+    /** Called when the sheet closes: its entries stay, and the next sheet starts afresh. */
+    fun finishQuickCapture() {
+        viewModelScope.launch {
+            quickCaptureMutex.withLock {
+                val state = _quickCaptureState.value
+                state.loggedProducts.forEach { (productId, logged) ->
+                    // Remember only the final amount, not every step on the way to it.
+                    state.amounts[productId]
+                        ?.takeIf { it != logged.suggested }
+                        ?.let { publishCreatedEvent(productId, it) }
+                }
+                _quickCaptureState.value = QuickCaptureState()
+            }
+        }
+    }
+
+    private fun publishCreatedEvent(productId: FoodId.Product, measurement: Measurement) {
+        eventBus.publish(
+            FoodDiaryEntryCreatedEvent(
+                foodId = productId,
+                timestamp = dateProvider.nowInstant(),
+                measurement = measurement,
+            )
+        )
     }
 }
 
@@ -389,8 +473,16 @@ internal data class QuickCaptureProductModel(
     val totalWeight: Double?,
     val servingWeight: Double?,
     val product: Product,
+    /** The amount suggested for the next entry: the last one used, or a default. */
+    val measurement: Measurement,
 ) {
     val headline: String = product.headline
+
+    /** The energy of [measurement] in kcal, or null when the product does not tell it. */
+    fun energyKcal(measurement: Measurement): Double? {
+        val weight = product.weight(measurement) ?: return null
+        return product.nutritionFacts.energy.value?.let { it * weight / 100 }
+    }
 
     val possibleMeasurementTypes: List<MeasurementType> =
         buildList {
@@ -408,12 +500,9 @@ internal data class QuickCaptureProductModel(
         }
 }
 
-internal data class QuickCaptureMeasurementModel(
-    val productId: FoodId.Product,
-    val measurement: Measurement,
-)
-
-private fun Product.toQuickCaptureProductModel(): QuickCaptureProductModel =
+private fun Product.toQuickCaptureProductModel(
+    measurement: Measurement
+): QuickCaptureProductModel =
     QuickCaptureProductModel(
         id = id,
         name = name,
@@ -422,6 +511,7 @@ private fun Product.toQuickCaptureProductModel(): QuickCaptureProductModel =
         totalWeight = totalWeight,
         servingWeight = servingWeight,
         product = this,
+        measurement = measurement,
     )
 
 private fun QuickCaptureProductModel.toDiaryProduct(): DiaryFoodProduct =

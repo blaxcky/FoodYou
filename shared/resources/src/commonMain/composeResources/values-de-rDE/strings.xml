@@ -204,6 +204,19 @@
     <string name="headline_select_target_meal">Ziel-Mahlzeit auswählen</string>
     <string name="label_selected_entries_count">%1$d ausgewählt</string>
     <string name="description_quick_capture_empty">Markiere Produkte auf der Produkt-Bearbeiten-Seite für die Schnellerfassung.</string>
+    <string name="action_quick_capture_log">Eintragen</string>
+    <string name="quick_capture_logged">Eingetragen</string>
+    <string name="action_quick_capture_less">Weniger %1$s</string>
+    <string name="action_quick_capture_more">Mehr %1$s</string>
+    <string name="action_quick_capture_edit_amount">Genaue Menge eingeben</string>
+    <plurals name="quick_capture_servings">
+        <item quantity="one">%1$s Portion</item>
+        <item quantity="other">%1$s Portionen</item>
+    </plurals>
+    <plurals name="quick_capture_packages">
+        <item quantity="one">%1$s Packung</item>
+        <item quantity="other">%1$s Packungen</item>
+    </plurals>
     <string name="headline_eating_out">Auswärts gegessen</string>
     <string name="eating_out_entry_name">Auswärts gegessen: %1$s</string>
     <string name="eating_out_normal">Normal</string>

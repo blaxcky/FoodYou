@@ -275,50 +275,94 @@ class MealsCardsViewModelTest {
     }
 
     @Test
-    fun createQuickCaptureEntryCreatesEntryForSelectedMealAndDateAndPublishesEvent() =
-        runViewModelTest {
-            val foodEntries = FakeFoodDiaryEntryRepository()
-            val eventBus = RecordingEventBus()
-            val dateProvider = FixedDateProvider(LocalDateTime(2026, 6, 17, 8, 0))
-            val product =
-                product(
-                    id = 10,
-                    name = "Olive oil",
-                    isLiquid = true,
-                    packageWeight = 500.0,
-                    servingWeight = 15.0,
-                )
-            val viewModel =
-                createViewModel(
-                    foodEntryRepository = foodEntries,
-                    dateProvider = dateProvider,
-                    productRepository = FakeProductRepository(listOf(product)),
-                    eventBus = eventBus,
-                )
-            val measurement = Measurement.Milliliter(12.0)
-
-            viewModel.setDate(LocalDate(2026, 6, 18))
-            viewModel.createQuickCaptureEntry(
-                product = product.toQuickCaptureProductModel(),
-                measurement = measurement,
-                mealId = 2,
+    fun quickCaptureLogsTheProductOnceAndTakesItBack() = runViewModelTest {
+        val foodEntries = FakeFoodDiaryEntryRepository()
+        val eventBus = RecordingEventBus()
+        val dateProvider = FixedDateProvider(LocalDateTime(2026, 6, 17, 8, 0))
+        val product = product(id = 10, name = "Olive oil", isLiquid = true).quickCapture(12.0)
+        val viewModel =
+            createViewModel(
+                foodEntryRepository = foodEntries,
+                dateProvider = dateProvider,
+                eventBus = eventBus,
             )
-            advanceUntilIdle()
+        viewModel.setDate(LocalDate(2026, 6, 18))
 
-            val inserted = foodEntries.inserted.single()
-            assertEquals(measurement, inserted.measurement)
-            assertEquals(2, inserted.mealId)
-            assertEquals(LocalDate(2026, 6, 18), inserted.date)
-            assertEquals(product.id, (inserted.food as DiaryFoodProduct).id)
+        viewModel.toggleQuickCaptureProduct(product, mealId = 2)
+        advanceUntilIdle()
 
-            val event = eventBus.published.single() as FoodDiaryEntryCreatedEvent
-            assertEquals(product.id, event.foodId)
-            assertEquals(measurement, event.measurement)
-            assertEquals(dateProvider.nowInstant(), event.timestamp)
-        }
+        val entry = foodEntries.entries.values.single()
+        assertEquals(Measurement.Milliliter(12.0), entry.measurement)
+        assertEquals(2, entry.mealId)
+        assertEquals(LocalDate(2026, 6, 18), entry.date)
+        assertEquals(product.id, (entry.food as DiaryFoodProduct).id)
+        assertEquals(setOf(product.id), viewModel.quickCaptureState.value.loggedProducts.keys)
+        val event = eventBus.published.single() as FoodDiaryEntryCreatedEvent
+        assertEquals(product.id, event.foodId)
+        assertEquals(Measurement.Milliliter(12.0), event.measurement)
+        assertEquals(dateProvider.nowInstant(), event.timestamp)
+
+        viewModel.toggleQuickCaptureProduct(product, mealId = 2)
+        advanceUntilIdle()
+
+        assertTrue(foodEntries.entries.isEmpty())
+        assertTrue(viewModel.quickCaptureState.value.loggedProducts.isEmpty())
+    }
 
     @Test
-    fun createEatingOutEntryLogsTheEnergyForTheSelectedMealAndDate() = runViewModelTest {
+    fun changingTheAmountUpdatesTheLoggedEntryInsteadOfAddingOne() = runViewModelTest {
+        val foodEntries = FakeFoodDiaryEntryRepository()
+        val eventBus = RecordingEventBus()
+        val product = product(id = 10).quickCapture(10.0)
+        val viewModel = createViewModel(foodEntryRepository = foodEntries, eventBus = eventBus)
+        viewModel.setDate(LocalDate(2026, 6, 17))
+
+        viewModel.setQuickCaptureAmount(product, Measurement.Gram(15.0))
+        advanceUntilIdle()
+        assertTrue(foodEntries.entries.isEmpty())
+
+        viewModel.toggleQuickCaptureProduct(product, mealId = 1)
+        viewModel.setQuickCaptureAmount(product, Measurement.Gram(20.0))
+        viewModel.setQuickCaptureAmount(product, Measurement.Gram(25.0))
+        advanceUntilIdle()
+        assertEquals(
+            listOf<Measurement>(Measurement.Gram(25.0)),
+            foodEntries.entries.values.map { it.measurement },
+        )
+
+        viewModel.finishQuickCapture()
+        advanceUntilIdle()
+
+        // The next suggestion is the final amount; the steps on the way are not remembered.
+        assertEquals(
+            listOf<Measurement>(Measurement.Gram(15.0), Measurement.Gram(25.0)),
+            eventBus.published.map { (it as FoodDiaryEntryCreatedEvent).measurement },
+        )
+        assertEquals(QuickCaptureState(), viewModel.quickCaptureState.value)
+        assertEquals(1, foodEntries.entries.size)
+    }
+
+    @Test
+    fun quickCaptureProductsSuggestTheLastUsedAmount() = runViewModelTest {
+        val product = product(id = 10).copy(isQuickCapture = true)
+        val viewModel =
+            createViewModel(
+                productRepository = FakeProductRepository(listOf(product)),
+                latestMeasurement = Measurement.Gram(35.0),
+            )
+        backgroundScope.launch(UnconfinedTestDispatcher(testScheduler)) {
+            viewModel.quickCaptureProducts.collect()
+        }
+        advanceUntilIdle()
+
+        assertEquals(
+            listOf<Measurement>(Measurement.Gram(35.0)),
+            viewModel.quickCaptureProducts.value.map { it.measurement },
+        )
+    }
+
+    @Test
+    fun eatingOutPortionIsLoggedReplacedAndTakenBack() = runViewModelTest {
         val manualEntries = FakeManualDiaryEntryRepository()
         val now = LocalDateTime(2026, 6, 18, 9, 0)
         val viewModel =
@@ -326,19 +370,26 @@ class MealsCardsViewModelTest {
                 manualEntryRepository = manualEntries,
                 dateProvider = FixedDateProvider(now),
             )
-
         // The day before, as when the meal is only logged the next morning.
         viewModel.setDate(LocalDate(2026, 6, 17))
-        viewModel.createEatingOutEntry(name = "Ate out: A lot", energyKcal = 1500.0, mealId = 2)
+
+        viewModel.toggleEatingOutPortion(EatingOutPortion.Normal, "Normal", 1000.0, mealId = 2)
+        viewModel.toggleEatingOutPortion(EatingOutPortion.Large, "A lot", 1500.0, mealId = 2)
         advanceUntilIdle()
 
         val entry = manualEntries.entries.values.single()
-        assertEquals("Ate out: A lot", entry.name)
+        assertEquals("A lot", entry.name)
         assertEquals(2, entry.mealId)
         assertEquals(LocalDate(2026, 6, 17), entry.date)
         assertEquals(now, entry.createdAt)
         assertEquals(NutrientValue.Complete(1500.0), entry.nutritionFacts.energy)
         assertEquals(NutrientValue.Complete(0.0), entry.nutritionFacts.proteins)
+
+        viewModel.toggleEatingOutPortion(EatingOutPortion.Large, "A lot", 1500.0, mealId = 2)
+        advanceUntilIdle()
+
+        assertTrue(manualEntries.entries.isEmpty())
+        assertEquals(null, viewModel.quickCaptureState.value.loggedPortion)
     }
 
     @Test
@@ -525,6 +576,7 @@ class MealsCardsViewModelTest {
         eventBus: EventBus = RecordingEventBus(),
         preferencesRepository: FakeMealsPreferencesRepository =
             FakeMealsPreferencesRepository(),
+        latestMeasurement: Measurement? = null,
     ): MealsCardsViewModel {
         return MealsCardsViewModel(
             observeDiaryMealsUseCase =
@@ -548,7 +600,7 @@ class MealsCardsViewModelTest {
                             productRepository = productRepository,
                             recipeRepository = EmptyRecipeRepository,
                         ),
-                    repository = FakeFoodMeasurementSuggestionRepository(),
+                    repository = FakeFoodMeasurementSuggestionRepository(latestMeasurement),
                 ),
             createFoodDiaryEntryUseCase =
                 CreateFoodDiaryEntryUseCase(
@@ -563,7 +615,7 @@ class MealsCardsViewModelTest {
         ).also { viewModels += it }
     }
 
-    private fun Product.toQuickCaptureProductModel(): QuickCaptureProductModel =
+    private fun Product.quickCapture(amount: Double): QuickCaptureProductModel =
         QuickCaptureProductModel(
             id = id,
             name = name,
@@ -572,6 +624,8 @@ class MealsCardsViewModelTest {
             totalWeight = totalWeight,
             servingWeight = servingWeight,
             product = this,
+            measurement =
+                if (isLiquid) Measurement.Milliliter(amount) else Measurement.Gram(amount),
         )
 
     private fun foodModel(id: Long, mealId: Long = 1) =
@@ -682,7 +736,10 @@ class MealsCardsViewModelTest {
             createdAt: LocalDateTime,
         ): FoodDiaryEntryId {
             inserted += Inserted(measurement, mealId, date, food, createdAt)
-            return FoodDiaryEntryId(inserted.size.toLong())
+            val id = FoodDiaryEntryId(inserted.size.toLong())
+            entries[id] =
+                FoodDiaryEntry(id, mealId, date, measurement, food, createdAt, createdAt)
+            return id
         }
 
         override suspend fun update(entry: FoodDiaryEntry) {
@@ -871,7 +928,8 @@ class MealsCardsViewModelTest {
         override suspend fun deleteRecipe(recipe: Recipe) = Unit
     }
 
-    private class FakeFoodMeasurementSuggestionRepository : FoodMeasurementSuggestionRepository {
+    private class FakeFoodMeasurementSuggestionRepository(private val latest: Measurement?) :
+        FoodMeasurementSuggestionRepository {
         override suspend fun insert(foodId: FoodId, measurement: Measurement) = Unit
 
         override suspend fun findLatestByProductIdAndType(
@@ -880,7 +938,7 @@ class MealsCardsViewModelTest {
         ): Measurement? = null
 
         override fun observeByFoodId(foodId: FoodId, limit: Int): Flow<List<Measurement>> =
-            flowOf(emptyList())
+            flowOf(listOfNotNull(latest))
     }
 
     private class RecordingEventBus : EventBus {

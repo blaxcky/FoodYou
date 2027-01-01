@@ -698,6 +698,19 @@
     <string name="headline_delete_selected_entries">Delete selected entries</string>
     <string name="headline_select_target_meal">Select target meal</string>
     <string name="description_quick_capture_empty">Mark products for quick capture from the product edit screen.</string>
+    <string name="action_quick_capture_log">Log</string>
+    <string name="quick_capture_logged">Logged</string>
+    <string name="action_quick_capture_less">Less %1$s</string>
+    <string name="action_quick_capture_more">More %1$s</string>
+    <string name="action_quick_capture_edit_amount">Enter an exact amount</string>
+    <plurals name="quick_capture_servings">
+        <item quantity="one">%1$s serving</item>
+        <item quantity="other">%1$s servings</item>
+    </plurals>
+    <plurals name="quick_capture_packages">
+        <item quantity="one">%1$s package</item>
+        <item quantity="other">%1$s packages</item>
+    </plurals>
     <string name="headline_eating_out">Ate out</string>
     <string name="eating_out_entry_name">Ate out: %1$s</string>
     <string name="eating_out_normal">Normal</string>
