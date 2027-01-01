@@ -204,6 +204,15 @@
     <string name="headline_select_target_meal">Ziel-Mahlzeit auswählen</string>
     <string name="label_selected_entries_count">%1$d ausgewählt</string>
     <string name="description_quick_capture_empty">Markiere Produkte auf der Produkt-Bearbeiten-Seite für die Schnellerfassung.</string>
+    <string name="headline_eating_out">Auswärts gegessen</string>
+    <string name="eating_out_entry_name">Auswärts gegessen: %1$s</string>
+    <string name="eating_out_normal">Normal</string>
+    <string name="eating_out_normal_description">Ein Teller, kein Nachschlag</string>
+    <string name="eating_out_large">Viel</string>
+    <string name="eating_out_large_description">Mit Nachschlag oder Kuchen</string>
+    <string name="eating_out_very_large">Sehr viel</string>
+    <string name="eating_out_very_large_description">Nachschlag, Kuchen und Getränke</string>
+    <string name="eating_out_energy_error">Gib eine Zahl über null ein.</string>
     <string name="description_quick_add">Dies ist eine Möglichkeit schnell Nahrungsmittel oder Gerichte zu notieren, deren Kalorienwerte du bereits kennst bzw. für die du eine Schätzung haben möchtest.</string>
 
     <string name="headline_note">Notiz</string>

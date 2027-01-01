@@ -3,6 +3,7 @@ package com.maksimowiczm.foodyou.app.ui.home.meals.settings
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.maksimowiczm.foodyou.common.domain.userpreferences.UserPreferencesRepository
+import com.maksimowiczm.foodyou.fooddiary.domain.entity.EatingOutPortion
 import com.maksimowiczm.foodyou.fooddiary.domain.entity.MealCardMacro
 import com.maksimowiczm.foodyou.fooddiary.domain.entity.MealCardMacroStyle
 import com.maksimowiczm.foodyou.fooddiary.domain.entity.MealsPreferences
@@ -51,5 +52,13 @@ internal class MealsCardsSettingsViewModel(
 
     fun updateShowMealTimes(show: Boolean) {
         viewModelScope.launch { mealsPreferencesRepository.update { copy(showMealTimes = show) } }
+    }
+
+    fun updateEatingOutKcal(portion: EatingOutPortion, kcal: Double) {
+        viewModelScope.launch {
+            mealsPreferencesRepository.update {
+                copy(eatingOutKcal = eatingOutKcal + (portion to kcal))
+            }
+        }
     }
 }

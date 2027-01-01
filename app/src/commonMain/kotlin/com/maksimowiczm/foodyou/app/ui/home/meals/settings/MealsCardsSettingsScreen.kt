@@ -11,37 +11,50 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.selection.toggleable
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.text.input.TextFieldLineLimits
+import androidx.compose.foundation.text.input.rememberTextFieldState
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.ListItem
 import androidx.compose.material3.ListItemDefaults
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.MediumFlexibleTopAppBar
+import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SegmentedButton
 import androidx.compose.material3.SegmentedButtonDefaults
 import androidx.compose.material3.SingleChoiceSegmentedButtonRow
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.*
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.maksimowiczm.foodyou.app.ui.common.component.ArrowBackIconButton
+import com.maksimowiczm.foodyou.app.ui.common.utility.LocalEnergyFormatter
+import com.maksimowiczm.foodyou.app.ui.common.utility.validatedNonNegativeEnergyKcal
+import com.maksimowiczm.foodyou.app.ui.home.meals.card.descriptionResource
 import com.maksimowiczm.foodyou.app.ui.home.meals.card.iconPainter
 import com.maksimowiczm.foodyou.app.ui.home.meals.card.labelResource
 import com.maksimowiczm.foodyou.common.compose.extension.add
 import com.maksimowiczm.foodyou.common.compose.extension.performToggle
+import com.maksimowiczm.foodyou.fooddiary.domain.entity.EatingOutPortion
 import com.maksimowiczm.foodyou.fooddiary.domain.entity.MealCardMacro
 import com.maksimowiczm.foodyou.fooddiary.domain.entity.MealCardMacroStyle
 import com.maksimowiczm.foodyou.fooddiary.domain.entity.MealsCardsLayout
 import foodyou.app.generated.resources.*
+import kotlin.math.roundToInt
 import org.jetbrains.compose.resources.stringResource
 import org.koin.compose.viewmodel.koinViewModel
 
@@ -81,6 +94,8 @@ fun MealsCardsSettingsScreen(
         onMacroStyleChange = viewModel::updateMacroStyle,
         showMealTimes = showMealTimes,
         toggleShowMealTimes = viewModel::updateShowMealTimes,
+        eatingOutKcal = preferences.eatingOutKcal,
+        onEatingOutKcalChange = viewModel::updateEatingOutKcal,
         onMealsSettings = onMealSettings,
         onBack = onBack,
         modifier = modifier,
@@ -103,6 +118,8 @@ internal fun MealCardSettings(
     onMacroStyleChange: (MealCardMacroStyle) -> Unit,
     showMealTimes: Boolean,
     toggleShowMealTimes: (Boolean) -> Unit,
+    eatingOutKcal: Map<EatingOutPortion, Double>,
+    onEatingOutKcalChange: (EatingOutPortion, Double) -> Unit,
     onMealsSettings: () -> Unit,
     onBack: () -> Unit,
     modifier: Modifier = Modifier,
@@ -110,6 +127,19 @@ internal fun MealCardSettings(
     val hapticFeedback = LocalHapticFeedback.current
 
     val scrollBehavior = TopAppBarDefaults.exitUntilCollapsedScrollBehavior()
+
+    var editedPortion by rememberSaveable { mutableStateOf<EatingOutPortion?>(null) }
+    editedPortion?.let { portion ->
+        EatingOutKcalDialog(
+            portion = portion,
+            kcal = eatingOutKcal[portion] ?: portion.defaultKcal,
+            onDismiss = { editedPortion = null },
+            onSave = {
+                onEatingOutKcalChange(portion, it)
+                editedPortion = null
+            },
+        )
+    }
 
     Scaffold(
         topBar = {
@@ -200,6 +230,10 @@ internal fun MealCardSettings(
 
             item { HorizontalDivider() }
 
+            eatingOutSettings(eatingOutKcal = eatingOutKcal, onEdit = { editedPortion = it })
+
+            item { HorizontalDivider() }
+
             item {
                 ListItem(
                     headlineContent = { Text(stringResource(Res.string.headline_meals_settings)) },
@@ -208,6 +242,86 @@ internal fun MealCardSettings(
             }
         }
     }
+}
+
+private fun LazyListScope.eatingOutSettings(
+    eatingOutKcal: Map<EatingOutPortion, Double>,
+    onEdit: (EatingOutPortion) -> Unit,
+) {
+    item {
+        Text(
+            text = stringResource(Res.string.headline_eating_out),
+            style = MaterialTheme.typography.labelLarge,
+            color = MaterialTheme.colorScheme.primary,
+            modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp),
+        )
+    }
+
+    EatingOutPortion.entries.forEach { portion ->
+        item(key = "eating-out-${portion.name}") {
+            val kcal = eatingOutKcal[portion] ?: portion.defaultKcal
+            ListItem(
+                headlineContent = { Text(stringResource(portion.labelResource)) },
+                supportingContent = { Text(stringResource(portion.descriptionResource)) },
+                trailingContent = {
+                    Text(
+                        text = LocalEnergyFormatter.current.formatEnergy(kcal.roundToInt()),
+                        style = MaterialTheme.typography.bodyLarge,
+                    )
+                },
+                modifier = Modifier.clickable { onEdit(portion) },
+            )
+        }
+    }
+}
+
+@Composable
+internal fun EatingOutKcalDialog(
+    portion: EatingOutPortion,
+    kcal: Double,
+    onDismiss: () -> Unit,
+    onSave: (Double) -> Unit,
+) {
+    val energyFormatter = LocalEnergyFormatter.current
+    val input =
+        rememberTextFieldState(energyFormatter.fromKcal(kcal).roundToInt().toString())
+    val enteredKcal =
+        validatedNonNegativeEnergyKcal(input.text.toString(), energyFormatter::toKcal)?.takeIf {
+            it > 0.0
+        }
+    val showError = input.text.isNotBlank() && enteredKcal == null
+
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text(stringResource(portion.labelResource)) },
+        text = {
+            OutlinedTextField(
+                state = input,
+                modifier = Modifier.fillMaxWidth(),
+                label = { Text(stringResource(Res.string.unit_energy)) },
+                suffix = { Text(energyFormatter.suffix()) },
+                supportingText = {
+                    Text(
+                        stringResource(
+                            if (showError) Res.string.eating_out_energy_error
+                            else portion.descriptionResource
+                        )
+                    )
+                },
+                isError = showError,
+                lineLimits = TextFieldLineLimits.SingleLine,
+                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
+            )
+        },
+        confirmButton = {
+            TextButton(enabled = enteredKcal != null, onClick = { enteredKcal?.let(onSave) }) {
+                Text(stringResource(Res.string.action_save))
+            }
+        },
+        dismissButton = {
+            TextButton(onClick = onDismiss) { Text(stringResource(Res.string.action_cancel)) }
+        },
+    )
 }
 
 private fun LazyListScope.macroDisplaySettings(

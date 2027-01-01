@@ -14,6 +14,7 @@ import com.github.takahirom.roborazzi.RoborazziComposeOptions
 import com.github.takahirom.roborazzi.captureRoboImage
 import com.github.takahirom.roborazzi.locale
 import com.github.takahirom.roborazzi.size
+import com.maksimowiczm.foodyou.fooddiary.domain.entity.EatingOutPortion
 import com.maksimowiczm.foodyou.fooddiary.domain.entity.MealCardMacro
 import com.maksimowiczm.foodyou.fooddiary.domain.entity.MealCardMacroStyle
 import com.maksimowiczm.foodyou.fooddiary.domain.entity.MealsCardsLayout
@@ -62,6 +63,8 @@ class MealsCardsSettingsScreenScreenshotTest {
                         toggleShowMacrosInFoodEntries = {},
                         showMealTimes = true,
                         toggleShowMealTimes = {},
+                        eatingOutKcal = EatingOutPortion.defaultKcal,
+                        onEatingOutKcalChange = { _, _ -> },
                         onMealsSettings = {},
                         onBack = {},
                         modifier = Modifier.fillMaxSize(),

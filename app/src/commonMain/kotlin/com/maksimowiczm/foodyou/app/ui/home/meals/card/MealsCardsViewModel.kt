@@ -6,6 +6,8 @@ import com.maksimowiczm.foodyou.app.widget.updateCalorieWidgetValues
 import com.maksimowiczm.foodyou.common.domain.database.TransactionProvider
 import com.maksimowiczm.foodyou.common.domain.date.DateProvider
 import com.maksimowiczm.foodyou.common.domain.event.EventBus
+import com.maksimowiczm.foodyou.common.domain.food.NutrientValue.Companion.toNutrientValue
+import com.maksimowiczm.foodyou.common.domain.food.NutritionFacts
 import com.maksimowiczm.foodyou.common.domain.measurement.Measurement
 import com.maksimowiczm.foodyou.common.domain.measurement.MeasurementType
 import com.maksimowiczm.foodyou.common.domain.measurement.from
@@ -146,6 +148,14 @@ internal class MealsCardsViewModel(
             scope = viewModelScope,
             started = SharingStarted.WhileSubscribed(2_000),
             initialValue = runBlocking { _showMealTimes.first() },
+        )
+
+    private val _eatingOutKcal = mealsPreferencesRepository.observe().map { it.eatingOutKcal }
+    val eatingOutKcal =
+        _eatingOutKcal.stateIn(
+            scope = viewModelScope,
+            started = SharingStarted.WhileSubscribed(2_000),
+            initialValue = runBlocking { _eatingOutKcal.first() },
         )
 
     val quickCaptureProducts: StateFlow<List<QuickCaptureProductModel>> =
@@ -314,6 +324,30 @@ internal class MealsCardsViewModel(
 
     fun selectQuickCaptureProduct(product: QuickCaptureProductModel?) {
         selectedQuickCaptureProductId.value = product?.id
+    }
+
+    /**
+     * Adds an estimated meal as a manual entry. Only its energy is known; the macros are stored as
+     * 0, like those of a quick add with nothing but energy, so the entry can be edited the same way.
+     */
+    fun createEatingOutEntry(name: String, energyKcal: Double, mealId: Long) {
+        val date = dateState.value ?: return
+        viewModelScope.launch {
+            manualEntryRepository.insert(
+                name = name,
+                mealId = mealId,
+                date = date,
+                nutritionFacts =
+                    NutritionFacts(
+                        energy = energyKcal.toNutrientValue(),
+                        proteins = 0.0.toNutrientValue(),
+                        carbohydrates = 0.0.toNutrientValue(),
+                        fats = 0.0.toNutrientValue(),
+                    ),
+                createdAt = dateProvider.now(),
+            )
+            updateCalorieWidgetValues()
+        }
     }
 
     fun createQuickCaptureEntry(

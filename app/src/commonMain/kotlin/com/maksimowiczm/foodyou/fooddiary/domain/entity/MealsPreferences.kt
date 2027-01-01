@@ -12,6 +12,7 @@ data class MealsPreferences(
     val showMacrosInFoodEntries: Boolean = true,
     val macroStyle: MealCardMacroStyle = MealCardMacroStyle.default,
     val showMealTimes: Boolean = true,
+    val eatingOutKcal: Map<EatingOutPortion, Double> = EatingOutPortion.defaultKcal,
 ) : UserPreferences
 
 data class CollapsedMealCard(val date: LocalDate, val mealId: Long)

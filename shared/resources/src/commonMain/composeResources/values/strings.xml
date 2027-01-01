@@ -698,6 +698,15 @@
     <string name="headline_delete_selected_entries">Delete selected entries</string>
     <string name="headline_select_target_meal">Select target meal</string>
     <string name="description_quick_capture_empty">Mark products for quick capture from the product edit screen.</string>
+    <string name="headline_eating_out">Ate out</string>
+    <string name="eating_out_entry_name">Ate out: %1$s</string>
+    <string name="eating_out_normal">Normal</string>
+    <string name="eating_out_normal_description">One plate, no seconds</string>
+    <string name="eating_out_large">A lot</string>
+    <string name="eating_out_large_description">With seconds or cake</string>
+    <string name="eating_out_very_large">Very much</string>
+    <string name="eating_out_very_large_description">Seconds, cake and drinks</string>
+    <string name="eating_out_energy_error">Enter a number above zero.</string>
     <string name="label_selected_entries_count">%1$d selected</string>
     <string name="description_quick_add">Quick Add lets you log without searching for specific foods. It's a fast way to record meals when you already know the calorie count or want a simple estimate.</string>
     <string name="headline_quick_add_csv">CSV import</string>

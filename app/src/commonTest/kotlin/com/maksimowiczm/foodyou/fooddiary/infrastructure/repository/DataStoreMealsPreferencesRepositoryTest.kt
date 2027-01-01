@@ -1,6 +1,7 @@
 package com.maksimowiczm.foodyou.fooddiary.infrastructure.repository
 
 import com.maksimowiczm.foodyou.fooddiary.domain.entity.CollapsedMealCard
+import com.maksimowiczm.foodyou.fooddiary.domain.entity.EatingOutPortion
 import com.maksimowiczm.foodyou.fooddiary.domain.entity.MealCardMacro
 import com.maksimowiczm.foodyou.fooddiary.domain.entity.MealCardMacroStyle
 import kotlin.test.Test
@@ -48,6 +49,14 @@ class DataStoreMealsPreferencesRepositoryTest {
         assertTrue(decodeShowMealTimes(null))
         assertTrue(decodeShowMealTimes(true))
         assertEquals(false, decodeShowMealTimes(false))
+    }
+
+    @Test
+    fun eatingOutKcalKeepsValidValuesAndFallsBackToTheDefault() {
+        assertEquals(1700.0, decodeEatingOutKcal(EatingOutPortion.Large, 1700.0))
+        listOf(null, 0.0, -1.0, Double.NaN, Double.POSITIVE_INFINITY).forEach { value ->
+            assertEquals(1500.0, decodeEatingOutKcal(EatingOutPortion.Large, value))
+        }
     }
 
     @Test

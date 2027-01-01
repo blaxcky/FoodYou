@@ -28,6 +28,7 @@ import com.maksimowiczm.foodyou.fooddiary.domain.entity.DiaryFood
 import com.maksimowiczm.foodyou.fooddiary.domain.entity.DiaryFoodProduct
 import com.maksimowiczm.foodyou.fooddiary.domain.entity.DiaryFoodRecipe
 import com.maksimowiczm.foodyou.fooddiary.domain.entity.DiaryFoodRecipeIngredient
+import com.maksimowiczm.foodyou.fooddiary.domain.entity.EatingOutPortion
 import com.maksimowiczm.foodyou.fooddiary.domain.entity.FoodDiaryEntry
 import com.maksimowiczm.foodyou.fooddiary.domain.entity.FoodDiaryEntryId
 import com.maksimowiczm.foodyou.fooddiary.domain.entity.ManualDiaryEntry
@@ -315,6 +316,48 @@ class MealsCardsViewModelTest {
             assertEquals(measurement, event.measurement)
             assertEquals(dateProvider.nowInstant(), event.timestamp)
         }
+
+    @Test
+    fun createEatingOutEntryLogsTheEnergyForTheSelectedMealAndDate() = runViewModelTest {
+        val manualEntries = FakeManualDiaryEntryRepository()
+        val now = LocalDateTime(2026, 6, 18, 9, 0)
+        val viewModel =
+            createViewModel(
+                manualEntryRepository = manualEntries,
+                dateProvider = FixedDateProvider(now),
+            )
+
+        // The day before, as when the meal is only logged the next morning.
+        viewModel.setDate(LocalDate(2026, 6, 17))
+        viewModel.createEatingOutEntry(name = "Ate out: A lot", energyKcal = 1500.0, mealId = 2)
+        advanceUntilIdle()
+
+        val entry = manualEntries.entries.values.single()
+        assertEquals("Ate out: A lot", entry.name)
+        assertEquals(2, entry.mealId)
+        assertEquals(LocalDate(2026, 6, 17), entry.date)
+        assertEquals(now, entry.createdAt)
+        assertEquals(NutrientValue.Complete(1500.0), entry.nutritionFacts.energy)
+        assertEquals(NutrientValue.Complete(0.0), entry.nutritionFacts.proteins)
+    }
+
+    @Test
+    fun eatingOutKcalTracksThePreferences() = runViewModelTest {
+        val preferencesRepository = FakeMealsPreferencesRepository()
+        val viewModel = createViewModel(preferencesRepository = preferencesRepository)
+        backgroundScope.launch(UnconfinedTestDispatcher(testScheduler)) {
+            viewModel.eatingOutKcal.collect()
+        }
+        assertEquals(EatingOutPortion.defaultKcal, viewModel.eatingOutKcal.value)
+
+        preferencesRepository.update {
+            copy(eatingOutKcal = eatingOutKcal + (EatingOutPortion.Large to 1700.0))
+        }
+        advanceUntilIdle()
+
+        assertEquals(1700.0, viewModel.eatingOutKcal.value[EatingOutPortion.Large])
+        assertEquals(1000.0, viewModel.eatingOutKcal.value[EatingOutPortion.Normal])
+    }
 
     @Test
     fun additionsConvertIntoCurrentStoredUnit() = runViewModelTest {
@@ -667,7 +710,12 @@ class MealsCardsViewModelTest {
             date: LocalDate,
             nutritionFacts: NutritionFacts,
             createdAt: LocalDateTime,
-        ): ManualDiaryEntryId = error("Not used")
+        ): ManualDiaryEntryId {
+            val id = ManualDiaryEntryId(entries.size + 1L)
+            entries[id] =
+                ManualDiaryEntry(id, mealId, date, name, nutritionFacts, createdAt, createdAt)
+            return id
+        }
 
         override suspend fun update(entry: ManualDiaryEntry) {
             entries[entry.id] = entry
