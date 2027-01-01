@@ -8,6 +8,7 @@ import android.os.Build
 import android.view.View
 import android.widget.RemoteViews
 import com.maksimowiczm.foodyou.R
+import com.maksimowiczm.foodyou.activity.TodaySteps
 import com.maksimowiczm.foodyou.activity.domain.repository.ActivityRepository
 import com.maksimowiczm.foodyou.app.infrastructure.android.ACTION_OPEN_HOME
 import com.maksimowiczm.foodyou.app.infrastructure.android.MainActivity
@@ -41,13 +42,18 @@ internal class CalorieWidgetUpdater(
     private val activityRepository: ActivityRepository,
     private val settingsRepository: UserPreferencesRepository<Settings>,
     private val dateProvider: DateProvider,
+    private val snapshotStore: CalorieWidgetSnapshotStore,
 ) {
 
-    suspend fun update(context: Context, appWidgetIds: IntArray) {
+    suspend fun update(
+        context: Context,
+        appWidgetIds: IntArray,
+        load: suspend () -> CalorieWidgetModel = ::loadModel,
+    ) {
         if (appWidgetIds.isEmpty()) return
 
         val manager = AppWidgetManager.getInstance(context)
-        val model = loadModel()
+        val model = load()
         appWidgetIds.forEach { appWidgetId ->
             manager.updateAppWidget(
                 appWidgetId,
@@ -55,6 +61,13 @@ internal class CalorieWidgetUpdater(
             )
         }
     }
+
+    /** Returns whether the widgets have to be updated to show [steps]. */
+    suspend fun saveSteps(steps: TodaySteps): Boolean = snapshotStore.saveSteps(steps)
+
+    /** What the widgets show with the latest steps, calculated anew only when the day changed. */
+    suspend fun loadShownModel(): CalorieWidgetModel =
+        snapshotStore.model()?.takeIf { it.date == dateProvider.now().date } ?: loadModel()
 
     internal suspend fun loadModel(): CalorieWidgetModel {
         val settings = settingsRepository.observe().first()
@@ -110,12 +123,19 @@ internal class CalorieWidgetUpdater(
             DietCarryOverSource(observeDiaryMealsUseCase, goalsRepository, activityRepository)
                 .observe(today, settings)
                 .first()
+        val stepsSyncedAt = activity.stepsSyncedAt
+        val newerSteps =
+            snapshotStore.steps()?.takeIf {
+                settings.healthConnectStepsEnabled &&
+                    it.date == today &&
+                    (stepsSyncedAt == null || it.readAt > stepsSyncedAt)
+            }
 
         return calorieWidgetModel(
             today = today,
             eatenKcal = facts.energy.value ?: 0.0,
             burnedKcal = activity.totalEnergyKcal,
-            countedSteps = activity.countedSteps,
+            countedSteps = newerSteps?.countedSteps ?: activity.countedSteps,
             baseGoalKcal = goal[NutritionFactsField.Energy],
             dietEnergyDeficitKcal = settings.effectiveDietEnergyDeficitKcal(today),
             todayEnergyGoalReductionKcal =
@@ -130,7 +150,7 @@ internal class CalorieWidgetUpdater(
             markerGapDegrees = settings.widgetGaugeMarkerGapDegrees,
             dietLabelSizePercent = settings.widgetGaugeDietLabelSizePercent,
             capMarkerStyle = settings.goalGaugeCapMarkerStyle,
-        )
+        ).also { snapshotStore.saveModel(it) }
     }
 
     private fun createRemoteViews(

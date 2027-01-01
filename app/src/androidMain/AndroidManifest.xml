@@ -9,6 +9,12 @@
     <uses-permission android:name="android.permission.health.WRITE_WEIGHT" />
     <uses-permission android:name="android.permission.health.READ_HEALTH_DATA_IN_BACKGROUND" />
 
+    <!-- Lets the widgets refresh their steps on time. Google Play only allows USE_EXACT_ALARM for alarm and calendar apps. -->
+    <uses-permission android:name="android.permission.USE_EXACT_ALARM" />
+    <uses-permission
+        android:name="android.permission.SCHEDULE_EXACT_ALARM"
+        android:maxSdkVersion="32" />
+
     <queries>
         <package android:name="com.google.android.apps.healthdata" />
         <!-- Quick capture prompt handoff targets (PromptShareTarget). -->
@@ -169,6 +175,10 @@
                 android:name="android.appwidget.provider"
                 android:resource="@xml/calorie_gauge_widget_info" />
         </receiver>
+
+        <receiver
+            android:name=".app.widget.WidgetStepsReceiver"
+            android:exported="false" />
 
         <service
             android:name="androidx.appcompat.app.AppLocalesMetadataHolderService"

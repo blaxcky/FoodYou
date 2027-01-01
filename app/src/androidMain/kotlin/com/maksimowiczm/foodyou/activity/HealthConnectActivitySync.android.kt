@@ -3,6 +3,7 @@ package com.maksimowiczm.foodyou.activity
 import android.content.Context
 import android.os.RemoteException
 import androidx.health.connect.client.HealthConnectClient
+import androidx.health.connect.client.HealthConnectFeatures
 import androidx.health.connect.client.permission.HealthPermission
 import androidx.health.connect.client.records.StepsRecord
 import androidx.health.connect.client.request.AggregateRequest
@@ -46,11 +47,27 @@ private class AndroidHealthConnectActivitySync(
             else -> HealthConnectAvailability.Unavailable
         }
 
-    override suspend fun hasReadStepsPermission(): Boolean {
+    override suspend fun hasReadStepsPermission(): Boolean = hasPermission(readStepsPermission)
+
+    override suspend fun backgroundStepsAccess(): BackgroundStepsAccess =
+        when {
+            availability() != HealthConnectAvailability.Available ||
+                client()
+                    .features
+                    .getFeatureStatus(
+                        HealthConnectFeatures.FEATURE_READ_HEALTH_DATA_IN_BACKGROUND
+                    ) != HealthConnectFeatures.FEATURE_STATUS_AVAILABLE ->
+                BackgroundStepsAccess.Unsupported
+            hasPermission(ActivityHealthConnectPermissions.backgroundRead) ->
+                BackgroundStepsAccess.Granted
+            else -> BackgroundStepsAccess.Missing
+        }
+
+    private suspend fun hasPermission(permission: String): Boolean {
         if (availability() != HealthConnectAvailability.Available) return false
 
         return try {
-            readStepsPermission in client().permissionController.getGrantedPermissions()
+            permission in client().permissionController.getGrantedPermissions()
         } catch (_: SecurityException) {
             false
         } catch (_: IOException) {
@@ -107,6 +124,10 @@ private class AndroidHealthConnectActivitySync(
 
     override suspend fun syncSteps(dates: List<LocalDate>): HealthConnectSyncResult =
         coordinator.syncDates(dates)
+
+    override suspend fun readTodaySteps(): TodayStepsResult =
+        if (backgroundStepsAccess() == BackgroundStepsAccess.Granted) coordinator.readToday()
+        else TodayStepsResult.NoAccess
 
     private fun client(): HealthConnectClient = HealthConnectClient.getOrCreate(context)
 

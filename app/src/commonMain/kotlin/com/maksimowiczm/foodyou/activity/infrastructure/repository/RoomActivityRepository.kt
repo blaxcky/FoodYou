@@ -92,6 +92,7 @@ internal class RoomActivityRepository(
                 totalEnergyKcal = stepEnergy + manualEnergy + importedEnergy + workoutEnergy,
                 importedEnergyKcal = importedEnergy,
                 workoutEnergyKcal = workoutEnergy,
+                stepsSyncedAt = steps?.let { Instant.fromEpochSeconds(it.syncedEpochSeconds) },
             )
         }
 

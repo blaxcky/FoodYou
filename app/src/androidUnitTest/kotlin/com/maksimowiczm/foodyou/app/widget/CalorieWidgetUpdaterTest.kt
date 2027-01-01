@@ -1,5 +1,9 @@
 package com.maksimowiczm.foodyou.app.widget
 
+import androidx.datastore.core.DataStore
+import androidx.datastore.preferences.core.Preferences
+import androidx.datastore.preferences.core.emptyPreferences
+import com.maksimowiczm.foodyou.activity.TodaySteps
 import com.maksimowiczm.foodyou.activity.domain.entity.DailyActivitySummary
 import com.maksimowiczm.foodyou.activity.domain.repository.ActivityRepository
 import com.maksimowiczm.foodyou.common.domain.date.DateProvider
@@ -16,49 +20,27 @@ import com.maksimowiczm.foodyou.settings.domain.entity.NutrientsOrder
 import com.maksimowiczm.foodyou.settings.domain.entity.Settings
 import java.lang.reflect.Proxy
 import kotlin.test.assertEquals
+import kotlin.test.assertFalse
+import kotlin.test.assertTrue
+import kotlin.time.Instant
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.test.runTest
 import kotlinx.datetime.LocalDate
-import kotlinx.datetime.LocalDateTime
+import kotlinx.datetime.atTime
 import org.junit.Test
 
 class CalorieWidgetUpdaterTest {
     @Test
     fun loadsTodayCountedStepsAfterExclusionsAndRefreshesThem() = runTest {
-        val today = LocalDate(2026, 9, 8)
         var summary = DailyActivitySummary(10_000, 1_568, 8_432, 34.0, 10.0, 44.0)
         val observedDates = mutableListOf<LocalDate>()
-        val dateProvider = stub<DateProvider> { method, _ ->
-            when (method) {
-                "now" -> LocalDateTime(2026, 9, 8, 12, 0)
-                else -> error("Unexpected date call: $method")
-            }
-        }
-        val meals = stub<MealRepository> { method, _ ->
-            check(method == "observeMeals")
-            flowOf(emptyList<Nothing>())
-        }
-        val activities = stub<ActivityRepository> { method, arguments ->
-            check(method == "observeDailySummary")
-            val date = arguments[0] as LocalDate
+        val updater = updater { date ->
             observedDates += date
-            flowOf(if (date == today) summary else DailyActivitySummary(99_999, 0, 99_999, 0.0, 0.0, 0.0))
+            if (date == today) summary
+            else DailyActivitySummary(99_999, 0, 99_999, 0.0, 0.0, 0.0)
         }
-        val updater = CalorieWidgetUpdater(
-            observeDiaryMealsUseCase = ObserveDiaryMealsUseCase(
-                meals, unused(), unused(), unused(), dateProvider,
-            ),
-            goalsRepository = stub<GoalsRepository> { method, _ ->
-                check(method == "observeDailyGoals")
-                flowOf(DailyGoal.defaultGoals)
-            },
-            activityRepository = activities,
-            settingsRepository = stub<UserPreferencesRepository<Settings>> { method, _ ->
-                check(method == "observe")
-                flowOf(defaultSettings())
-            },
-            dateProvider = dateProvider,
-        )
 
         assertEquals(8_432L, updater.loadModel().countedSteps)
         assertEquals(1, observedDates.count { it == today })
@@ -72,6 +54,92 @@ class CalorieWidgetUpdaterTest {
         assertEquals(0L, updater.loadModel().countedSteps)
         summary = DailyActivitySummary(14_000, 1_655, 12_345, 0.0, 0.0, 0.0)
         assertEquals(12_345L, updater.loadModel().countedSteps)
+    }
+
+    @Test
+    fun automaticStepsReplaceOnlyTheStepsAndCalculateNothing() = runTest {
+        var calculations = 0
+        var summary =
+            DailyActivitySummary(5_000, 0, 5_000, 20.0, 0.0, 20.0, stepsSyncedAt = at(1_000))
+        val updater = updater { calculations++; summary }
+        val synced = updater.loadModel()
+        calculations = 0
+
+        assertTrue(updater.saveSteps(TodaySteps(today, 6_000, at(2_000))))
+        assertEquals(synced.copy(countedSteps = 6_000), updater.loadShownModel())
+        assertFalse(updater.saveSteps(TodaySteps(today, 6_000, at(2_300))))
+        assertEquals(0, calculations)
+
+        // Another widget update, such as after logging food, keeps the newer steps.
+        assertEquals(synced.copy(countedSteps = 6_000), updater.loadModel())
+
+        // A later sync wins, even if it counts fewer steps because of a new exclusion.
+        summary = summary.copy(countedSteps = 5_500, totalEnergyKcal = 22.0, stepsSyncedAt = at(3_000))
+        val resynced = updater.loadModel()
+        assertEquals(5_500L, resynced.countedSteps)
+        assertEquals(22, resynced.burnedKcal)
+        assertEquals(resynced, updater.loadShownModel())
+    }
+
+    @Test
+    fun automaticStepsOfANewDayLoadThatDay() = runTest {
+        var now = today
+        val updater = updater({ now }) { DailyActivitySummary(0, 0, 0, 0.0, 0.0, 0.0) }
+        updater.loadModel()
+        updater.saveSteps(TodaySteps(today, 9_000, at(1_000)))
+        now = LocalDate(2026, 9, 9)
+
+        assertEquals(0L, updater.loadModel().countedSteps)
+        assertTrue(updater.saveSteps(TodaySteps(now, 12, at(2_000))))
+        val shown = updater.loadShownModel()
+        assertEquals(now, shown.date)
+        assertEquals(12L, shown.countedSteps)
+    }
+
+    private val today = LocalDate(2026, 9, 8)
+
+    private fun at(epochSeconds: Long) = Instant.fromEpochSeconds(epochSeconds)
+
+    private fun updater(
+        date: () -> LocalDate = { today },
+        summary: (LocalDate) -> DailyActivitySummary,
+    ): CalorieWidgetUpdater {
+        val dateProvider = stub<DateProvider> { method, _ ->
+            when (method) {
+                "now" -> date().atTime(12, 0)
+                else -> error("Unexpected date call: $method")
+            }
+        }
+        val meals = stub<MealRepository> { method, _ ->
+            check(method == "observeMeals")
+            flowOf(emptyList<Nothing>())
+        }
+        return CalorieWidgetUpdater(
+            observeDiaryMealsUseCase = ObserveDiaryMealsUseCase(
+                meals, unused(), unused(), unused(), dateProvider,
+            ),
+            goalsRepository = stub<GoalsRepository> { method, _ ->
+                check(method == "observeDailyGoals")
+                flowOf(DailyGoal.defaultGoals)
+            },
+            activityRepository = stub<ActivityRepository> { method, arguments ->
+                check(method == "observeDailySummary")
+                flowOf(summary(arguments[0] as LocalDate))
+            },
+            settingsRepository = stub<UserPreferencesRepository<Settings>> { method, _ ->
+                check(method == "observe")
+                flowOf(defaultSettings())
+            },
+            dateProvider = dateProvider,
+            snapshotStore = CalorieWidgetSnapshotStore(MemoryDataStore()),
+        )
+    }
+
+    private class MemoryDataStore : DataStore<Preferences> {
+        private val state = MutableStateFlow(emptyPreferences())
+        override val data: Flow<Preferences> = state
+        override suspend fun updateData(transform: suspend (Preferences) -> Preferences): Preferences =
+            transform(state.value).also { state.value = it }
     }
 
     private fun defaultSettings(): Settings =

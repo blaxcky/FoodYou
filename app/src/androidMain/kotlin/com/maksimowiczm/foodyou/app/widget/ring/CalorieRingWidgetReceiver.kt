@@ -5,12 +5,18 @@ import android.content.Intent
 import androidx.glance.appwidget.GlanceAppWidget
 import androidx.glance.appwidget.GlanceAppWidgetReceiver
 import com.maksimowiczm.foodyou.app.widget.ReceiverUpdateLauncher
+import com.maksimowiczm.foodyou.app.widget.WidgetStepsReceiver
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 
 class CalorieRingWidgetReceiver : GlanceAppWidgetReceiver() {
     override val glanceAppWidget: GlanceAppWidget = CalorieRingWidget()
+
+    override fun onEnabled(context: Context) {
+        super.onEnabled(context)
+        WidgetStepsReceiver.refreshNow(context)
+    }
 
     override fun onReceive(context: Context, intent: Intent) {
         when (intent.action) {

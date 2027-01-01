@@ -10,3 +10,7 @@ internal interface HealthConnectStepsPermissionRequester {
 internal expect fun rememberHealthConnectStepsPermissionRequester(
     onResult: (Boolean) -> Unit
 ): HealthConnectStepsPermissionRequester
+
+/** Asks for reading steps in the background, which the widgets' automatic refresh needs. */
+@Composable
+internal expect fun rememberBackgroundStepsPermissionRequester(): HealthConnectStepsPermissionRequester

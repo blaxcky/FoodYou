@@ -3,10 +3,15 @@ package com.maksimowiczm.foodyou.app.infrastructure.android
 import android.app.Application
 import android.content.Intent
 import android.os.Build
+import androidx.datastore.core.handlers.ReplaceFileCorruptionHandler
+import androidx.datastore.preferences.core.PreferenceDataStoreFactory
+import androidx.datastore.preferences.core.emptyPreferences
 import com.maksimowiczm.foodyou.app.BuildConfig
 import com.maksimowiczm.foodyou.app.infrastructure.backup.BackupBootstrap
 import com.maksimowiczm.foodyou.app.di.initKoin
+import com.maksimowiczm.foodyou.app.widget.CalorieWidgetSnapshotStore
 import com.maksimowiczm.foodyou.app.widget.CalorieWidgetUpdater
+import com.maksimowiczm.foodyou.app.widget.WidgetStepsReceiver
 import com.maksimowiczm.foodyou.common.domain.date.DateProvider
 import com.maksimowiczm.foodyou.common.domain.event.EventBus
 import com.maksimowiczm.foodyou.common.infrastructure.koin.userPreferencesRepository
@@ -51,6 +56,15 @@ class FoodYouApplication : Application() {
                         com.maksimowiczm.foodyou.ai.AiController::class,
                         com.maksimowiczm.foodyou.food.domain.usecase.QuickCapturePhotoAnalysisScheduler::class,
                     )
+                    single {
+                        CalorieWidgetSnapshotStore(
+                            PreferenceDataStoreFactory.create(
+                                corruptionHandler = ReplaceFileCorruptionHandler { emptyPreferences() }
+                            ) {
+                                noBackupFilesDir.resolve("calorie_widget.preferences_pb")
+                            }
+                        )
+                    }
                     factory {
                         CalorieWidgetUpdater(
                             observeDiaryMealsUseCase = get(),
@@ -58,6 +72,7 @@ class FoodYouApplication : Application() {
                             activityRepository = get(),
                             settingsRepository = userPreferencesRepository<Settings>(),
                             dateProvider = get(),
+                            snapshotStore = get(),
                         )
                     }
                 }
@@ -99,6 +114,7 @@ class FoodYouApplication : Application() {
             override fun onActivityDestroyed(activity: android.app.Activity) = Unit
         })
         publishLaunchEvent()
+        WidgetStepsReceiver.schedule(this)
 
         val defaultHandler = Thread.getDefaultUncaughtExceptionHandler()
         Thread.setDefaultUncaughtExceptionHandler { t, e ->

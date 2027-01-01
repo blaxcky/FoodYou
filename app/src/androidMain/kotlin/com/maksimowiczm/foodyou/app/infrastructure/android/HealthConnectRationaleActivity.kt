@@ -29,7 +29,7 @@ class HealthConnectRationaleActivity : FoodYouAbstractActivity() {
         val message =
             TextView(this).apply {
                 text =
-                    "Food You reads your step count from Health Connect only to estimate activity calories."
+                    "Food You reads your step count from Health Connect only to estimate activity calories and to show it in the app and its widgets."
                 textSize = 16f
             }
         val privacy =

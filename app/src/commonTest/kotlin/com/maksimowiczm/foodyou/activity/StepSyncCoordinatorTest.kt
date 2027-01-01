@@ -270,6 +270,37 @@ class StepSyncCoordinatorTest {
         assertNull(f.settings.value.healthConnectStepsLastFullSyncEpochDay)
     }
 
+    @Test
+    fun readingTodayCountsStepsAfterExclusionsWithoutSavingAnything() = runTest {
+        val f = fixture()
+        f.source.values[today] = 1_000L
+        f.source.excludedValue = 250L
+        f.repository.periods = listOf(StepExclusionPeriod(today, 480, 540))
+        val settings = f.settings.value
+
+        assertEquals(TodayStepsResult.Read(TodaySteps(today, 750L, f.clock.instant)), f.coordinator.readToday())
+
+        assertEquals(0, f.repository.writeCalls)
+        assertEquals(settings, f.settings.value)
+        assertTrue(f.source.groupedCalls.isEmpty())
+    }
+
+    @Test
+    fun readingTodayReportsMissingAccessAndFailures() = runTest {
+        val f = fixture()
+        f.source.failure = IllegalStateException("Failed read")
+        assertEquals(TodayStepsResult.Failed, f.coordinator.readToday())
+        f.source.failure = StepSyncPermissionException()
+        assertEquals(TodayStepsResult.NoAccess, f.coordinator.readToday())
+        f.source.singleCalls.clear()
+        f.access = HealthConnectSyncResult.MissingPermission
+        assertEquals(TodayStepsResult.NoAccess, f.coordinator.readToday())
+        f.access = null
+        f.settings.update { copy(healthConnectStepsEnabled = false) }
+        assertEquals(TodayStepsResult.NoAccess, f.coordinator.readToday())
+        assertTrue(f.source.singleCalls.isEmpty())
+    }
+
     private suspend fun fixture(): Fixture {
         val store = object : DataStore<Preferences> {
             private val state = MutableStateFlow(emptyPreferences())

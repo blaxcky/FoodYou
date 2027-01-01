@@ -109,6 +109,37 @@ internal class StepSyncCoordinator(
         StepSyncPlan(dates.distinct().sorted(), reason = "Ausdrücklich angeforderte Tage neu berechnen")
     }
 
+    /** Reads today's counted steps without saving them, see [HealthConnectActivitySync.readTodaySteps]. */
+    suspend fun readToday(): TodayStepsResult =
+        try {
+            when {
+                !settingsRepository.observe().first().healthConnectStepsEnabled -> TodayStepsResult.NoAccess
+                checkAccess() != null -> TodayStepsResult.NoAccess
+                else -> {
+                    val zone = timeZone()
+                    val readAt = clock.now()
+                    val today = readAt.toLocalDateTime(zone).date
+                    val rawSteps =
+                        source.aggregate(
+                            today.atStartOfDayIn(zone),
+                            today.plus(1, DateTimeUnit.DAY).atStartOfDayIn(zone),
+                        )
+                    val periods = mergeStepExclusionPeriods(repository.readStepExclusionPeriods(listOf(today)))
+                    val excludedSteps =
+                        readExcludedSteps(mapOf(today to rawSteps), mapOf(today to periods), zone)[today].orEmpty()
+                    TodayStepsResult.Read(
+                        TodaySteps(today, rawSteps - boundedExcludedSteps(rawSteps, excludedSteps), readAt)
+                    )
+                }
+            }
+        } catch (cancel: CancellationException) {
+            throw cancel
+        } catch (_: StepSyncPermissionException) {
+            TodayStepsResult.NoAccess
+        } catch (_: Exception) {
+            TodayStepsResult.Failed
+        }
+
     private suspend fun sync(plan: (Settings, TimeZone, LocalDate) -> StepSyncPlan): HealthConnectSyncResult =
         syncLog.recordSyncStep("Schritte synchronisieren", HealthConnectSyncResult::logOutcome) {
             try {
@@ -157,20 +188,7 @@ internal class StepSyncCoordinator(
             results
         }
         val excludedSteps = syncLog.recordSyncStep("Schrittausschlüsse aus Health Connect berechnen") {
-            coroutineScope {
-                val semaphore = Semaphore(4)
-                plan.dates.flatMap { date ->
-                    if (rawSteps.getValue(date) == 0L) emptyList() else periods[date].orEmpty().map { period ->
-                        async {
-                            date to semaphore.withPermit {
-                                val start = period.startInstant(zone)
-                                val end = period.endInstant(zone)
-                                if (start >= end) 0L else source.aggregate(start, end)
-                            }
-                        }
-                    }
-                }.awaitAll().groupBy({ it.first }, { it.second })
-            }
+            readExcludedSteps(rawSteps, periods, zone)
         }
         syncLog.recordSyncStep("Schrittzahlen gesammelt speichern") {
             val syncedAt = clock.now()
@@ -188,6 +206,26 @@ internal class StepSyncCoordinator(
                 )
             }
         }
+    }
+
+    /** The steps taken within each date's merged [periods]; dates without steps need no reads. */
+    private suspend fun readExcludedSteps(
+        rawSteps: Map<LocalDate, Long>,
+        periods: Map<LocalDate, List<StepExclusionPeriod>>,
+        zone: TimeZone,
+    ): Map<LocalDate, List<Long>> = coroutineScope {
+        val semaphore = Semaphore(4)
+        rawSteps.flatMap { (date, steps) ->
+            if (steps == 0L) emptyList() else periods[date].orEmpty().map { period ->
+                async {
+                    date to semaphore.withPermit {
+                        val start = period.startInstant(zone)
+                        val end = period.endInstant(zone)
+                        if (start >= end) 0L else source.aggregate(start, end)
+                    }
+                }
+            }
+        }.awaitAll().groupBy({ it.first }, { it.second })
     }
 }
 

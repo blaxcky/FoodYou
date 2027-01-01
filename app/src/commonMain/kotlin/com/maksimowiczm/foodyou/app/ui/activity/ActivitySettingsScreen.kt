@@ -17,6 +17,7 @@ import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.compose.LifecycleResumeEffect
+import com.maksimowiczm.foodyou.activity.BackgroundStepsAccess
 import com.maksimowiczm.foodyou.app.ui.common.component.ArrowBackIconButton
 import com.maksimowiczm.foodyou.app.ui.common.component.SettingsListItem
 import foodyou.app.generated.resources.*
@@ -32,6 +33,7 @@ fun ActivitySettingsScreen(
     val model = viewModel.model.collectAsStateWithLifecycle().value
     val permissionRequester =
         rememberHealthConnectStepsPermissionRequester(viewModel::onHealthConnectPermissionResult)
+    val backgroundPermissionRequester = rememberBackgroundStepsPermissionRequester()
     val scrollBehavior = TopAppBarDefaults.exitUntilCollapsedScrollBehavior()
     LifecycleResumeEffect(Unit) {
         viewModel.refreshHealthConnectStatus()
@@ -77,6 +79,24 @@ fun ActivitySettingsScreen(
                     )
                 },
             )
+            if (
+                model?.healthConnectEnabled == true &&
+                    model.backgroundStepsAccess != BackgroundStepsAccess.Unsupported
+            ) {
+                val granted = model.backgroundStepsAccess == BackgroundStepsAccess.Granted
+                SettingsListItem(
+                    label = { Text(stringResource(Res.string.headline_widget_steps)) },
+                    supportingContent = {
+                        Text(
+                            stringResource(
+                                if (granted) Res.string.description_widget_steps_automatic
+                                else Res.string.description_widget_steps_permission
+                            )
+                        )
+                    },
+                    onClick = { if (!granted) backgroundPermissionRequester.request() },
+                )
+            }
             OutlinedTextField(
                 value = model?.kcalPerStep ?: "",
                 onValueChange = viewModel::setKcalPerStep,

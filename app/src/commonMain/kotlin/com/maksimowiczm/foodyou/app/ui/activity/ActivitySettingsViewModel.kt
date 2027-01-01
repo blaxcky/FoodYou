@@ -2,6 +2,7 @@ package com.maksimowiczm.foodyou.app.ui.activity
 
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import com.maksimowiczm.foodyou.activity.BackgroundStepsAccess
 import com.maksimowiczm.foodyou.activity.HealthConnectActivitySync
 import com.maksimowiczm.foodyou.activity.HealthConnectAvailability
 import com.maksimowiczm.foodyou.common.domain.userpreferences.UserPreferencesRepository
@@ -20,6 +21,7 @@ internal data class ActivitySettingsModel(
     val healthConnectEnabled: Boolean,
     val lastSyncedEpochSeconds: Long?,
     val healthConnectStatus: ActivityHealthConnectStatus,
+    val backgroundStepsAccess: BackgroundStepsAccess = BackgroundStepsAccess.Unsupported,
 )
 
 internal enum class ActivityHealthConnectStatus {
@@ -38,6 +40,7 @@ internal class ActivitySettingsViewModel(
     private val healthConnectActivitySync: HealthConnectActivitySync,
 ) : ViewModel() {
     private val healthConnectStatus = MutableStateFlow(ActivityHealthConnectStatus.Checking)
+    private val backgroundStepsAccess = MutableStateFlow(BackgroundStepsAccess.Unsupported)
     private val kcalPerStepInput = MutableStateFlow<String?>(null)
     private val dailyStepGoalInput = MutableStateFlow<String?>(null)
 
@@ -45,9 +48,10 @@ internal class ActivitySettingsViewModel(
         combine(
                 settingsRepository.observe(),
                 healthConnectStatus,
+                backgroundStepsAccess,
                 kcalPerStepInput,
                 dailyStepGoalInput,
-            ) { settings, status, kcalPerStepInput, dailyStepGoalInput ->
+            ) { settings, status, backgroundAccess, kcalPerStepInput, dailyStepGoalInput ->
                 ActivitySettingsModel(
                     kcalPerStep =
                         kcalPerStepText(
@@ -66,6 +70,7 @@ internal class ActivitySettingsViewModel(
                             status != ActivityHealthConnectStatus.UpdateRequired,
                     lastSyncedEpochSeconds = settings.healthConnectStepsLastSyncedEpochSeconds,
                     healthConnectStatus = status,
+                    backgroundStepsAccess = backgroundAccess,
                 )
             }
             .stateIn(viewModelScope, SharingStarted.WhileSubscribed(2_000), null)
@@ -96,6 +101,7 @@ internal class ActivitySettingsViewModel(
     fun refreshHealthConnectStatus() {
         viewModelScope.launch {
             val settings = settingsRepository.observe().first()
+            backgroundStepsAccess.value = healthConnectActivitySync.backgroundStepsAccess()
             when (healthConnectActivitySync.availability()) {
                 HealthConnectAvailability.Unavailable -> {
                     disableHealthConnectIfNeeded(settings)

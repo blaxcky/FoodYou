@@ -30,6 +30,10 @@ class CalorieWidgetProvider : AppWidgetProvider() {
         launchUpdate(context) { updater().update(it, intArrayOf(appWidgetId)) }
     }
 
+    override fun onEnabled(context: Context) {
+        WidgetStepsReceiver.refreshNow(context)
+    }
+
     override fun onReceive(context: Context, intent: Intent) {
         when (intent.action) {
             AppWidgetManager.ACTION_APPWIDGET_UPDATE -> {
@@ -94,10 +98,20 @@ class CalorieWidgetProvider : AppWidgetProvider() {
             }
         }
 
+        /** Shows the latest steps without calculating the calories again. */
+        internal suspend fun updateAllShown(context: Context) {
+            val updater = updater()
+            updater.update(context, appWidgetIds(context), updater::loadShownModel)
+        }
+
         private suspend fun updateAllSuspending(context: Context) {
+            updater().update(context, appWidgetIds(context))
+        }
+
+        private fun appWidgetIds(context: Context): IntArray {
             val appWidgetManager = AppWidgetManager.getInstance(context)
             val component = ComponentName(context, CalorieWidgetProvider::class.java)
-            updater().update(context, appWidgetManager.getAppWidgetIds(component))
+            return appWidgetManager.getAppWidgetIds(component)
         }
     }
 }
