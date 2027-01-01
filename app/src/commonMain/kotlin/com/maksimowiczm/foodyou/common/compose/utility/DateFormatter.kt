@@ -52,6 +52,13 @@ interface DateFormatter {
     fun formatDateSuperShort(date: LocalDate): String
 
     /**
+     * Formats the specified [date] as its day and abbreviated month, without the year.
+     *
+     * For example, in English (US), this could return "Apr 21" and in German "21. Apr.".
+     */
+    fun formatDayMonth(date: LocalDate): String
+
+    /**
      * Formats the specified [time] as a string in the "hh:mm" format.
      *
      * The formatting respects the system's locale.
@@ -81,6 +88,8 @@ private val defaultDateFormatter: DateFormatter =
         override fun formatDateShort(date: LocalDate): String = date.toString()
 
         override fun formatDateSuperShort(date: LocalDate): String = date.toString()
+
+        override fun formatDayMonth(date: LocalDate): String = date.toString()
 
         override fun formatTime(time: LocalTime): String = time.toString()
 

@@ -268,6 +268,7 @@ internal fun GoalsCardSettingsContent(
                                 carbohydratesGoal = preview.carbohydratesGoal,
                                 fats = preview.fats,
                                 fatsGoal = preview.fatsGoal,
+                                header = preview.header,
                                 todayRemainingEnergy = preview.todayRemainingEnergy,
                                 onClick = {},
                                 onLongClick = {},
@@ -490,7 +491,7 @@ internal enum class CalorieRingSurface {
 }
 
 /** The height of the card without the mode buttons, a legend or a resized ring. */
-private val WidgetPreviewHeight = 259.dp
+private val WidgetPreviewHeight = 286.dp
 
 /** The least height below the app bar that fits the preview and a few settings under it. */
 private val PinnedPreviewMinHeight = 560.dp

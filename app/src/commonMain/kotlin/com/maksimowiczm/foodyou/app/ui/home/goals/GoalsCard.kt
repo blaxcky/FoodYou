@@ -19,6 +19,7 @@ import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.requiredSize
@@ -28,8 +29,10 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.DirectionsWalk
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import androidx.compose.material.icons.filled.Add
+import androidx.compose.material.icons.filled.CalendarMonth
 import androidx.compose.material.icons.filled.LocalFireDepartment
 import androidx.compose.material.icons.filled.Lock
 import androidx.compose.material.icons.filled.MonitorWeight
@@ -105,12 +108,14 @@ import foodyou.app.generated.resources.goal_protein
 import foodyou.app.generated.resources.goal_reached_percentage
 import foodyou.app.generated.resources.goal_too_much
 import foodyou.app.generated.resources.goal_today_target
+import foodyou.app.generated.resources.headline_today
 import foodyou.app.generated.resources.headline_your_week
 import foodyou.app.generated.resources.inter
 import foodyou.app.generated.resources.label_diet
 import foodyou.app.generated.resources.label_optimized
 import foodyou.app.generated.resources.locked_day_status
 import foodyou.app.generated.resources.neutral_today_short
+import foodyou.app.generated.resources.neutral_x_steps
 import foodyou.app.generated.resources.unit_gram_short
 import foodyou.app.generated.resources.unit_kcal
 import foodyou.app.generated.resources.weekly_diet_goal_reached
@@ -250,6 +255,7 @@ internal fun GoalsCard(
                 carbohydratesGoal = model.carbohydratesGoal,
                 fats = model.fats,
                 fatsGoal = model.fatsGoal,
+                header = model.header,
                 todayRemainingEnergy = model.todayRemainingEnergy,
                 todayEnergyGoalEditable = model.todayEnergyGoalEditable,
                 onTodayEnergyGoalClick = { showTodayGoalDialog = true },
@@ -341,6 +347,7 @@ internal fun GoalsCard(
     carbohydratesGoal: Int,
     fats: Int,
     fatsGoal: Int,
+    header: GoalsCardHeaderModel? = null,
     todayRemainingEnergy: Int? = null,
     todayEnergyGoalEditable: Boolean = false,
     onTodayEnergyGoalClick: () -> Unit = {},
@@ -418,6 +425,7 @@ internal fun GoalsCard(
                 if (goalCardModeSwitchingEnabled) displayedGoalCardView.toGoalDisplayMode()
                 else GoalDisplayMode.Normal,
             goalDisplaySummaries = summaries,
+            header = header,
             ringGoalSummaries =
                 if (supplementalGoalsEnabled) {
                     summaries.supplementalGoalSummaries(dietGoalDisplayModeEnabled)
@@ -1390,6 +1398,7 @@ private fun CaloriesOverview(
     showEnergyGoalValue: Boolean,
     goalDisplayMode: GoalDisplayMode,
     goalDisplaySummaries: List<GoalDisplaySummaryModel>,
+    header: GoalsCardHeaderModel?,
     ringGoalSummaries: List<GoalDisplaySummaryModel> = emptyList(),
     dietGoalInRing: Boolean = false,
     todayRemainingEnergy: Int? = null,
@@ -1434,6 +1443,7 @@ private fun CaloriesOverview(
         burnedEnergyDelta = burnedEnergyDelta,
         netEnergy = netEnergy,
         summary = currentSummary,
+        header = header,
         goalZones = goalZones,
         dietGoalInRing = dietGoalInRing,
         todayRemainingEnergy = todayRemainingEnergy.takeIf {
@@ -1667,6 +1677,73 @@ private fun GoalZoneLegendValue(zone: GaugeGoalZone, value: String) {
     }
 }
 
+// The header's row sits closer to the card's edge than the ring does without it, so the card only
+// grows by what the row does not take from that padding.
+private val GoalsCardHeaderTopPadding = 16.dp
+private val GoalsCardHeaderHeight = 22.dp
+private val GoalsCardHeaderSpacing = 10.dp
+private val GoalsCardHeaderGrowth =
+    GoalsCardHeaderTopPadding + GoalsCardHeaderHeight + GoalsCardHeaderSpacing - 21.dp
+
+/** The shown day on the left and its counted steps on the right, as in the widget's header. */
+@Composable
+private fun GoalsCardHeader(header: GoalsCardHeaderModel, modifier: Modifier = Modifier) {
+    val dayMonth = LocalDateFormatter.current.formatDayMonth(header.date)
+    val steps = header.countedSteps.toString().groupDigits()
+    val stepsDescription = stringResource(Res.string.neutral_x_steps, steps)
+
+    Row(
+        modifier = modifier.fillMaxWidth().heightIn(min = GoalsCardHeaderHeight),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Icon(
+            imageVector = Icons.Filled.CalendarMonth,
+            contentDescription = null,
+            tint = GoalsMutedTextColor,
+            modifier = Modifier.size(18.dp),
+        )
+        Text(
+            text =
+                if (header.isToday) stringResource(Res.string.headline_today, dayMonth)
+                else dayMonth,
+            modifier = Modifier.weight(1f).padding(start = 6.dp, end = 8.dp),
+            color = GoalsMutedTextColor,
+            style =
+                MaterialTheme.typography.labelLarge.copy(
+                    fontSize = 14.sp,
+                    lineHeight = 20.sp,
+                    letterSpacing = 0.sp,
+                ),
+            fontWeight = FontWeight.Medium,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+        )
+        Icon(
+            imageVector = Icons.AutoMirrored.Filled.DirectionsWalk,
+            contentDescription = null,
+            tint = GoalsProgressColor,
+            modifier = Modifier.size(18.dp),
+        )
+        Text(
+            text = steps,
+            modifier =
+                Modifier.padding(start = 4.dp).clearAndSetSemantics {
+                    contentDescription = stepsDescription
+                },
+            color = GoalsTextColor,
+            style =
+                MaterialTheme.typography.titleMedium.copy(
+                    fontFamily = interNumberFontFamily(),
+                    fontSize = 16.sp,
+                    lineHeight = 20.sp,
+                    letterSpacing = 0.sp,
+                ),
+            fontWeight = FontWeight.SemiBold,
+            maxLines = 1,
+        )
+    }
+}
+
 @Composable
 private fun CaloriesOverviewPageCard(
     energy: Int,
@@ -1674,6 +1751,7 @@ private fun CaloriesOverviewPageCard(
     burnedEnergyDelta: Int?,
     netEnergy: Int,
     summary: GoalDisplaySummaryModel,
+    header: GoalsCardHeaderModel?,
     goalZones: List<GaugeGoalZone> = emptyList(),
     dietGoalInRing: Boolean = false,
     todayRemainingEnergy: Int? = null,
@@ -1697,18 +1775,23 @@ private fun CaloriesOverviewPageCard(
         BoxWithConstraints(modifier = Modifier.fillMaxWidth()) {
             val horizontalPadding = if (maxWidth < 430.dp) 24.dp else 48.dp
             val gaugeSize = gaugeSize(maxWidth - horizontalPadding * 2, gaugeSizePercent)
+            val headerGrowth = if (header != null) GoalsCardHeaderGrowth else 0.dp
 
             Column(
                 modifier =
                     Modifier.fillMaxWidth()
-                        .defaultMinSize(minHeight = 259.dp + gaugeSize.growth)
+                        .defaultMinSize(minHeight = 259.dp + headerGrowth + gaugeSize.growth)
                         .padding(
                             start = horizontalPadding,
-                            top = 21.dp,
+                            top = if (header != null) GoalsCardHeaderTopPadding else 21.dp,
                             end = horizontalPadding,
                             bottom = 14.dp,
                         ),
             ) {
+                if (header != null) {
+                    GoalsCardHeader(header)
+                    Spacer(Modifier.height(GoalsCardHeaderSpacing))
+                }
                 CaloriesOverviewPage(
                     energy = energy,
                     burnedEnergy = burnedEnergy,
@@ -3077,14 +3160,25 @@ internal fun GoalsCardSkeleton(
             Column(
                 modifier =
                     Modifier.fillMaxWidth()
-                        .defaultMinSize(minHeight = 259.dp + gaugeSize.growth)
+                        .defaultMinSize(
+                            minHeight = 259.dp + GoalsCardHeaderGrowth + gaugeSize.growth
+                        )
                         .padding(
                             start = horizontalPadding,
-                            top = 21.dp,
+                            top = GoalsCardHeaderTopPadding,
                             end = horizontalPadding,
                             bottom = 14.dp,
                         ),
             ) {
+                Row(
+                    modifier = Modifier.fillMaxWidth().height(GoalsCardHeaderHeight),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    SkeletonBlock(shimmer, Modifier.width(104.dp).height(18.dp))
+                    SkeletonBlock(shimmer, Modifier.width(66.dp).height(18.dp))
+                }
+                Spacer(Modifier.height(GoalsCardHeaderSpacing))
                 Box(modifier = Modifier.fillMaxWidth().height(caloriesHeight)) {
                     Box(
                         modifier =

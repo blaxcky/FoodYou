@@ -45,6 +45,11 @@ class AndroidDateFormatter(private val context: Context, private val localProvid
         return date.toJavaLocalDate().format(formatter)
     }
 
+    override fun formatDayMonth(date: LocalDate): String {
+        val pattern = DateFormat.getBestDateTimePattern(defaultLocale, "dMMM")
+        return date.toJavaLocalDate().format(DateTimeFormatter.ofPattern(pattern, defaultLocale))
+    }
+
     override fun formatTime(time: LocalTime): String =
         if (DateFormat.is24HourFormat(context)) {
             DateTimeFormatter.ofPattern("HH:mm", defaultLocale).format(time.toJavaLocalTime())

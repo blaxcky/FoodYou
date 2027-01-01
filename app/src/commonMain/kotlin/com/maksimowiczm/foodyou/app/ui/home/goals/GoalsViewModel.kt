@@ -266,6 +266,7 @@ internal class GoalsViewModel(
                                 goal[NutritionFactsField.Carbohydrates].roundToInt(),
                             fats = facts.fats.value?.roundToInt() ?: 0,
                             fatsGoal = goal[NutritionFactsField.Fats].roundToInt(),
+                            countedSteps = activity.countedSteps,
                         )
                     }
                 val calculationDates =
@@ -394,6 +395,12 @@ internal class GoalsViewModel(
                         todayRemainingEnergy = todayValues?.remainingKcal,
                         todayEnergyGoalReductionKcal = todayAdjustment?.reductionKcal,
                         todayEnergyGoalEditable = date == today && baseEnergyGoal > 0,
+                        header =
+                            GoalsCardHeaderModel(
+                                date = date,
+                                isToday = date == today,
+                                countedSteps = day.countedSteps,
+                            ),
                     )
                 }
             }
@@ -645,6 +652,7 @@ private data class SelectedGoalDay(
     val carbohydratesGoal: Int,
     val fats: Int,
     val fatsGoal: Int,
+    val countedSteps: Long,
 )
 
 /** The weekly goal balancing as offered to the user for the current week. */

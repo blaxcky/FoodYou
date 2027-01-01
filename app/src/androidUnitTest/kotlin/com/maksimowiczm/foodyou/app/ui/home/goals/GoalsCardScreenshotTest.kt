@@ -14,6 +14,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.dp
@@ -25,7 +26,10 @@ import com.github.takahirom.roborazzi.locale
 import com.github.takahirom.roborazzi.size
 import com.maksimowiczm.foodyou.app.ui.common.utility.EnergyFormatter
 import com.maksimowiczm.foodyou.app.ui.common.utility.EnergyFormatterProvider
+import com.maksimowiczm.foodyou.common.compose.utility.AndroidDateFormatter
+import com.maksimowiczm.foodyou.common.compose.utility.DateFormatterProvider
 import com.maksimowiczm.foodyou.settings.domain.entity.WeeklyDetailsStyle
+import java.util.Locale
 import kotlinx.datetime.LocalDate
 import org.junit.After
 import org.junit.Test
@@ -70,7 +74,7 @@ class GoalsCardScreenshotTest {
                     filePath = "GoalsCardScreenshotTest.settings-$modeSwitching-$supplemental.png",
                     roborazziComposeOptions = goalsCardOptions(width = 414, height = 915),
                 ) {
-                    EnergyFormatterProvider(EnergyFormatter.kilocalories) {
+                    GermanFormatters {
                         MaterialTheme {
                             GoalsCardSettingsContent(
                                 onBack = {},
@@ -116,7 +120,7 @@ class GoalsCardScreenshotTest {
             filePath = "GoalsCardScreenshotTest.settings-optimized-off.png",
             roborazziComposeOptions = goalsCardOptions(width = 414, height = 915),
         ) {
-            EnergyFormatterProvider(EnergyFormatter.kilocalories) {
+            GermanFormatters {
                 MaterialTheme {
                     GoalsCardSettingsContent(
                         onBack = {},
@@ -996,6 +1000,28 @@ class GoalsCardScreenshotTest {
         )
     }
 
+    @Test
+    fun stepsInHeader() {
+        val today = GoalsCardHeaderModel(LocalDate(2027, 1, 1), isToday = true, 8_432)
+        captureGoalsCard(
+            filePath = "GoalsCardScreenshotTest.header-steps-today-phone.png",
+            fixture = DietOnlyFixture.copy(header = today),
+            width = 414,
+            height = 349,
+        )
+        captureGoalsCard(
+            filePath = "GoalsCardScreenshotTest.header-steps-past-day-large-font.png",
+            fixture =
+                DietOnlyFixture.copy(
+                    header =
+                        GoalsCardHeaderModel(LocalDate(2026, 12, 31), isToday = false, 12_345)
+                ),
+            width = 414,
+            height = 460,
+            fontScale = 1.5f,
+        )
+    }
+
     private fun captureGoalsCard(
         filePath: String,
         fixture: GoalsCardFixture,
@@ -1019,6 +1045,14 @@ class GoalsCardScreenshotTest {
     }
 
     @Composable
+    private fun GermanFormatters(content: @Composable () -> Unit) {
+        val context = LocalContext.current
+        DateFormatterProvider(AndroidDateFormatter(context) { Locale.GERMANY }) {
+            EnergyFormatterProvider(EnergyFormatter.kilocalories, content)
+        }
+    }
+
+    @Composable
     private fun GoalsCardGolden(
         fixture: GoalsCardFixture,
         width: Int,
@@ -1031,7 +1065,7 @@ class GoalsCardScreenshotTest {
             LocalDensity provides Density(density = density.density, fontScale = fontScale),
             LocalGoalGaugeCapMarkerStyle provides capMarkerStyle,
         ) {
-            EnergyFormatterProvider(EnergyFormatter.kilocalories) {
+            GermanFormatters {
                 MaterialTheme {
                     Box(
                         modifier =
@@ -1056,6 +1090,7 @@ class GoalsCardScreenshotTest {
                             carbohydratesGoal = fixture.carbohydratesGoal,
                             fats = fixture.fats,
                             fatsGoal = fixture.fatsGoal,
+                            header = fixture.header,
                             todayRemainingEnergy = fixture.todayRemainingEnergy,
                             onClick = {},
                             onLongClick = {},
@@ -1124,6 +1159,7 @@ class GoalsCardScreenshotTest {
         val carbohydratesGoal: Int,
         val fats: Int,
         val fatsGoal: Int,
+        val header: GoalsCardHeaderModel? = null,
         val todayRemainingEnergy: Int? = null,
         val gaugeSizePercent: Int = 100,
         val gaugeStrokeWidthPercent: Int = 100,
@@ -1258,6 +1294,12 @@ class GoalsCardScreenshotTest {
                 carbohydratesGoal = 300,
                 fats = 70,
                 fatsGoal = 90,
+                header =
+                    GoalsCardHeaderModel(
+                        date = LocalDate.parse("2026-11-05"),
+                        isToday = true,
+                        countedSteps = 1_999,
+                    ),
             )
 
         val WeeklyChartToday = LocalDate.parse("2026-07-01")

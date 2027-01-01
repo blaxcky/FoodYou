@@ -1,6 +1,7 @@
 package com.maksimowiczm.foodyou.app.ui.home.goals
 
 import androidx.compose.runtime.*
+import kotlinx.datetime.LocalDate
 import kotlinx.datetime.daysUntil
 
 @Immutable
@@ -26,6 +27,15 @@ internal data class DaySummaryModel(
     val todayRemainingEnergy: Int? = null,
     val todayEnergyGoalReductionKcal: Double? = null,
     val todayEnergyGoalEditable: Boolean = false,
+    val header: GoalsCardHeaderModel? = null,
+)
+
+/** The card's top row: the shown day and the steps counted for it, as in the widget's header. */
+@Immutable
+internal data class GoalsCardHeaderModel(
+    val date: LocalDate,
+    val isToday: Boolean,
+    val countedSteps: Long,
 )
 
 internal enum class GoalDisplayMode {

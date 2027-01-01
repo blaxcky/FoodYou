@@ -124,6 +124,24 @@ class GoalsViewModelTest {
     }
 
     @Test
+    fun headerShowsTheSelectedDayWithItsCountedSteps() = runViewModelTest {
+        val viewModel = createViewModel()
+
+        viewModel.setDate(Today)
+        assertEquals(
+            GoalsCardHeaderModel(date = Today, isToday = true, countedSteps = 8_432),
+            viewModel.model.first { it != null }?.header,
+        )
+
+        val yesterday = LocalDate(2026, 7, 14)
+        viewModel.setDate(yesterday)
+        assertEquals(
+            GoalsCardHeaderModel(date = yesterday, isToday = false, countedSteps = 8_432),
+            viewModel.model.first { it?.header?.date == yesterday }?.header,
+        )
+    }
+
+    @Test
     fun setDatePreloadsWeekModelWithoutUiCollector() = runViewModelTest {
         val viewModel = createViewModel()
 
@@ -438,7 +456,16 @@ class GoalsViewModelTest {
             kcalPerStep: Double?,
         ): Flow<DailyActivitySummary> {
             val energy = (date.day - 12) * 100.0
-            return flowOf(DailyActivitySummary(0, 0, 0, 0.0, energy, energy))
+            return flowOf(
+                DailyActivitySummary(
+                    rawSteps = 9_000,
+                    excludedSteps = 568,
+                    countedSteps = 8_432,
+                    stepEnergyKcal = 0.0,
+                    manualEnergyKcal = energy,
+                    totalEnergyKcal = energy,
+                )
+            )
         }
 
         override fun observeManualEntry(id: ManualActivityEntryId): Flow<ManualActivityEntry?> =
