@@ -304,7 +304,7 @@ class GoalsViewModelTest {
         assertEquals(2_000, goal(CardGoalDisplayMode.Optimized))
         assertEquals(
             WeekCarryOverModel(kcal = 700, dropped = false, editable = true),
-            viewModel.weekModel.value?.carryOver,
+            viewModel.weekModel.value?.carryOver?.copy(progress = null),
         )
         // The week's own sum stays as it is.
         assertEquals(6_600, viewModel.weekModel.value?.totalGoal)
@@ -312,6 +312,24 @@ class GoalsViewModelTest {
             listOf(WeekDietCarryOver(thisMonday, 700.0)),
             repository.observe().first().dietCarryOvers,
         )
+    }
+
+    @Test
+    fun theCarryOverDetailsShowTheGoalOfTheGoalsCard() = runViewModelTest {
+        val viewModel = createViewModel(settingsWithSurplusLastWeek())
+        viewModel.setDate(Today)
+        backgroundScope.launch { viewModel.model.collect {} }
+        advanceUntilIdle()
+
+        val progress = assertNotNull(viewModel.weekModel.value?.carryOver?.progress)
+        val dietGoal =
+            viewModel.model.value
+                ?.goalDisplaySummaries
+                ?.first { it.mode == CardGoalDisplayMode.Diet }
+                ?.energyGoal
+        assertEquals(dietGoal, progress.goal?.goalKcal)
+        assertEquals(1_900, progress.goal?.plainGoalKcal)
+        assertEquals(List(7) { it >= 2 }, progress.days.map { it.planned })
     }
 
     @Test
@@ -332,6 +350,7 @@ class GoalsViewModelTest {
         assertEquals(1_900, dietGoal())
         assertEquals(true, viewModel.weekModel.value?.carryOver?.dropped)
         assertEquals(700, viewModel.weekModel.value?.carryOver?.kcal)
+        assertEquals(null, viewModel.weekModel.value?.carryOver?.progress)
         // Next week must not take the dropped surplus for one that was caught up.
         assertEquals(emptyList(), repository.observe().first().dietCarryOvers)
 
@@ -375,8 +394,11 @@ class GoalsViewModelTest {
 
         assertEquals(
             WeekCarryOverModel(kcal = 350, dropped = false, editable = false),
-            viewModel.weekModel.value?.carryOver,
+            viewModel.weekModel.value?.carryOver?.copy(progress = null),
         )
+        val progress = assertNotNull(viewModel.weekModel.value?.carryOver?.progress)
+        assertEquals(null, progress.goal)
+        assertEquals(7, progress.days.count { !it.planned })
     }
 
     @Test

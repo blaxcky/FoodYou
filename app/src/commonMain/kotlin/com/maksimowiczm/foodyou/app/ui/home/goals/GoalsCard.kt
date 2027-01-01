@@ -46,6 +46,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.*
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
@@ -60,6 +61,7 @@ import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
@@ -104,12 +106,15 @@ import foodyou.app.generated.resources.goal_display_mode_normal
 import foodyou.app.generated.resources.goal_display_mode_optimized
 import foodyou.app.generated.resources.goal_fat
 import foodyou.app.generated.resources.goal_goal
-import foodyou.app.generated.resources.action_discard
 import foodyou.app.generated.resources.action_undo
 import foodyou.app.generated.resources.goals_expiring_carry_over
 import foodyou.app.generated.resources.goals_uncaught_balance
 import foodyou.app.generated.resources.weekly_carry_over
 import foodyou.app.generated.resources.weekly_carry_over_dropped
+import foodyou.app.generated.resources.weekly_carry_over_expired
+import foodyou.app.generated.resources.weekly_carry_over_open
+import foodyou.app.generated.resources.weekly_carry_over_paid_off
+import foodyou.app.generated.resources.weekly_carry_over_percent
 import foodyou.app.generated.resources.goal_left
 import foodyou.app.generated.resources.goal_protein
 import foodyou.app.generated.resources.goal_reached_percentage
@@ -178,13 +183,13 @@ internal val DietGoalLabelExceededTextColor = Color(0xFFA51818)
 
 /** The ring section up to the Optimized goal; much lighter than the deep-blue Normal section. */
 internal val OptimizedGoalZoneColor = Color(0xFF4FA9DB)
-private val DietGoalReachedTextColor = Color(0xFF2E7D32)
+internal val DietGoalReachedTextColor = Color(0xFF2E7D32)
 private val DietGoalReachedRowColor = Color(0xFFF0F7F0)
-private val WeeklyOverGoalBarColor = Color(0xFFC57484)
-private val WeeklyOverGoalTextColor = Color(0xFF9B3F55)
+internal val WeeklyOverGoalBarColor = Color(0xFFC57484)
+internal val WeeklyOverGoalTextColor = Color(0xFF9B3F55)
 private val WeeklyColumnOverBarColor = Color(0xFFD493A0)
-private val WeeklyColumnUnderBarColor = Color(0xFF8CCBA4)
-private val WeeklyGoalLineColor = Color(0xFFC4C7C5)
+internal val WeeklyColumnUnderBarColor = Color(0xFF8CCBA4)
+internal val WeeklyGoalLineColor = Color(0xFFC4C7C5)
 private val WeeklyFutureDayColor = Color(0xFF757575)
 private val WeeklyFutureDotColor = Color(0xFFDADCE0)
 private val WeeklyColumnBarWidth = 10.dp
@@ -211,7 +216,7 @@ private enum class GoalCardView {
 }
 
 @Composable
-private fun interNumberFontFamily(): FontFamily = FontFamily(Font(Res.font.inter))
+internal fun interNumberFontFamily(): FontFamily = FontFamily(Font(Res.font.inter))
 
 @Composable
 internal fun GoalsCard(
@@ -587,6 +592,21 @@ private fun WeeklyGoalsContent(
     onWeightEntryClick: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
+    var showCarryOverDetails by rememberSaveable { mutableStateOf(false) }
+    val carryOverProgress = model.carryOver?.progress
+    if (showCarryOverDetails && carryOverProgress != null) {
+        CarryOverDetailsSheet(
+            carryOverKcal = model.carryOver.kcal,
+            progress = carryOverProgress,
+            today = model.today,
+            onDrop = {
+                showCarryOverDetails = false
+                onDropCarryOver()
+            },
+            onDismissRequest = { showCarryOverDetails = false },
+        )
+    }
+
     Column(modifier = modifier) {
         Row(
             modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 10.dp),
@@ -607,7 +627,7 @@ private fun WeeklyGoalsContent(
                     model.carryOver?.let {
                         WeeklyCarryOverRow(
                             carryOver = it,
-                            onDrop = onDropCarryOver,
+                            onClick = { showCarryOverDetails = true },
                             onRestore = onRestoreCarryOver,
                         )
                     }
@@ -695,56 +715,121 @@ internal fun WeeklyGoalsHeader(model: WeekSummaryModel, modifier: Modifier = Mod
 }
 
 /**
- * The surplus taken over from last week. It stays apart from the week's own sum, and once dropped
- * it stays visible so it can be taken back.
+ * The surplus taken over from last week and how much of it is still open; a tap opens the details.
+ * Once dropped it stays visible so it can be taken back.
  */
 @Composable
 internal fun WeeklyCarryOverRow(
     carryOver: WeekCarryOverModel,
-    onDrop: () -> Unit,
+    onClick: () -> Unit,
+    onRestore: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val progress = carryOver.progress
+    if (progress == null) {
+        DroppedCarryOverRow(carryOver = carryOver, onRestore = onRestore, modifier = modifier)
+        return
+    }
+    val openDigits = progress.openKcal.toString().groupDigits()
+    Row(
+        modifier =
+            modifier
+                .fillMaxWidth()
+                .clickable(role = Role.Button, onClick = onClick)
+                .heightIn(min = 56.dp)
+                .padding(start = 24.dp, top = 6.dp, end = 18.dp, bottom = 6.dp),
+        horizontalArrangement = Arrangement.spacedBy(4.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        WeeklyCarryOverText(
+            value =
+                when {
+                    progress.openKcal == 0 -> stringResource(Res.string.weekly_carry_over_paid_off)
+                    progress.goal == null ->
+                        stringResource(Res.string.weekly_carry_over_expired, openDigits)
+                    else -> stringResource(Res.string.weekly_carry_over_open, openDigits)
+                },
+            label = stringResource(Res.string.weekly_carry_over),
+            valueColor =
+                if (progress.openKcal == 0) DietGoalReachedTextColor else WeeklyOverGoalTextColor,
+            modifier = Modifier.weight(1f),
+        )
+        if (progress.openKcal > 0) {
+            Text(
+                text =
+                    stringResource(
+                        Res.string.weekly_carry_over_percent,
+                        // Rounded down: 100 % would say that nothing is open.
+                        (carryOver.kcal - progress.openKcal) * 100 / carryOver.kcal.coerceAtLeast(1),
+                    ),
+                color = GoalsMutedTextColor,
+                style = MaterialTheme.typography.labelMedium,
+                maxLines = 1,
+                softWrap = false,
+            )
+        }
+        Icon(
+            imageVector = Icons.AutoMirrored.Filled.KeyboardArrowRight,
+            contentDescription = null,
+            tint = GoalsMutedTextColor,
+            modifier = Modifier.size(20.dp),
+        )
+    }
+}
+
+@Composable
+private fun DroppedCarryOverRow(
+    carryOver: WeekCarryOverModel,
     onRestore: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
     Row(
-        modifier = modifier.fillMaxWidth().padding(start = 24.dp, end = 12.dp),
+        modifier = modifier.fillMaxWidth().heightIn(min = 56.dp).padding(start = 24.dp, end = 12.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Column(modifier = Modifier.weight(1f).semantics(mergeDescendants = true) {}) {
-            Text(
-                text = "${carryOver.kcal.signedGroupedDigits()} kcal",
-                color = if (carryOver.dropped) GoalsMutedTextColor else WeeklyOverGoalTextColor,
-                style =
-                    MaterialTheme.typography.bodyMedium.copy(
-                        fontFamily = interNumberFontFamily(),
-                        fontWeight = FontWeight.Medium,
-                        textDecoration =
-                            if (carryOver.dropped) TextDecoration.LineThrough else null,
-                    ),
-                maxLines = 1,
-            )
-            Text(
-                text =
-                    stringResource(
-                        if (carryOver.dropped) Res.string.weekly_carry_over_dropped
-                        else Res.string.weekly_carry_over
-                    ),
-                color = GoalsMutedTextColor,
-                style = MaterialTheme.typography.labelMedium,
-            )
-        }
+        WeeklyCarryOverText(
+            value = "${carryOver.kcal.signedGroupedDigits()} kcal",
+            label = stringResource(Res.string.weekly_carry_over_dropped),
+            valueColor = GoalsMutedTextColor,
+            textDecoration = TextDecoration.LineThrough,
+            modifier = Modifier.weight(1f).semantics(mergeDescendants = true) {},
+        )
         if (carryOver.editable) {
             TextButton(
-                onClick = if (carryOver.dropped) onRestore else onDrop,
+                onClick = onRestore,
                 colors = ButtonDefaults.textButtonColors(contentColor = GoalsProgressColor),
             ) {
-                Text(
-                    stringResource(
-                        if (carryOver.dropped) Res.string.action_undo
-                        else Res.string.action_discard
-                    )
-                )
+                Text(stringResource(Res.string.action_undo))
             }
         }
+    }
+}
+
+@Composable
+private fun WeeklyCarryOverText(
+    value: String,
+    label: String,
+    valueColor: Color,
+    modifier: Modifier = Modifier,
+    textDecoration: TextDecoration? = null,
+) {
+    Column(modifier = modifier) {
+        Text(
+            text = value,
+            color = valueColor,
+            style =
+                MaterialTheme.typography.bodyMedium.copy(
+                    fontFamily = interNumberFontFamily(),
+                    fontWeight = FontWeight.Medium,
+                    textDecoration = textDecoration,
+                ),
+            maxLines = 1,
+        )
+        Text(
+            text = label,
+            color = GoalsMutedTextColor,
+            style = MaterialTheme.typography.labelMedium,
+        )
     }
 }
 
@@ -1240,7 +1325,7 @@ private fun WeeklyColumnValue(difference: Int, color: Color) {
     )
 }
 
-private fun Int.signedGroupedDigits(): String =
+internal fun Int.signedGroupedDigits(): String =
     when {
         this > 0 -> "+"
         this < 0 -> "\u2212"

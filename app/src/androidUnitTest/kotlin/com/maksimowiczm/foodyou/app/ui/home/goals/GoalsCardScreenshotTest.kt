@@ -30,7 +30,10 @@ import com.maksimowiczm.foodyou.common.compose.utility.AndroidDateFormatter
 import com.maksimowiczm.foodyou.common.compose.utility.DateFormatterProvider
 import com.maksimowiczm.foodyou.settings.domain.entity.WeeklyDetailsStyle
 import java.util.Locale
+import kotlin.test.assertNotNull
+import kotlinx.datetime.DateTimeUnit
 import kotlinx.datetime.LocalDate
+import kotlinx.datetime.plus
 import org.junit.After
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -543,19 +546,80 @@ class GoalsCardScreenshotTest {
                     Column(
                         modifier = Modifier.requiredSize(320.dp, 180.dp).background(Color.White)
                     ) {
-                        val carryOver =
-                            WeekCarryOverModel(kcal = 1_500, dropped = false, editable = true)
-                        WeeklyCarryOverRow(carryOver, onDrop = {}, onRestore = {})
+                        val carryOver = CarryOverFixture
+                        val progress = assertNotNull(carryOver.progress)
+                        WeeklyCarryOverRow(carryOver, onClick = {}, onRestore = {})
                         WeeklyCarryOverRow(
-                            carryOver.copy(dropped = true),
-                            onDrop = {},
+                            carryOver.copy(progress = progress.copy(openKcal = 0)),
+                            onClick = {},
                             onRestore = {},
                         )
                         WeeklyCarryOverRow(
-                            carryOver.copy(editable = false),
-                            onDrop = {},
+                            carryOver.copy(dropped = true, progress = null),
+                            onClick = {},
                             onRestore = {},
                         )
+                    }
+                }
+            }
+        }
+    }
+
+    @Test
+    fun carryOverDetails() {
+        captureCarryOverDetails("carry-over-details", carryOverProgress(-370.0, -410.0, 740.0, -350.0))
+    }
+
+    @Test
+    fun carryOverDetailsLimitedByTheMaximumDeficit() {
+        captureCarryOverDetails(
+            "carry-over-details-limited",
+            carryOverProgress(-100.0, 600.0, 0.0, -200.0, 100.0),
+        )
+    }
+
+    @Test
+    fun carryOverDetailsPaidOff() {
+        captureCarryOverDetails(
+            "carry-over-details-paid-off",
+            carryOverProgress(-370.0, -410.0, -420.0, -450.0),
+        )
+    }
+
+    @Test
+    fun carryOverDetailsNarrowPhoneLargeFont() {
+        captureCarryOverDetails(
+            "carry-over-details-narrow-phone-large-font",
+            carryOverProgress(-370.0, -410.0, 740.0, -350.0),
+            width = 320,
+            height = 900,
+            fontScale = 1.3f,
+        )
+    }
+
+    private fun captureCarryOverDetails(
+        name: String,
+        progress: DietCarryOverProgress,
+        width: Int = 390,
+        height: Int = 720,
+        fontScale: Float = 1f,
+    ) {
+        captureRoboImage(
+            filePath = "GoalsCardScreenshotTest.$name.png",
+            roborazziComposeOptions = goalsCardOptions(width = width, height = height),
+        ) {
+            val density = LocalDensity.current
+            CompositionLocalProvider(LocalDensity provides Density(density.density, fontScale)) {
+                GermanFormatters {
+                    MaterialTheme {
+                        Box(Modifier.requiredSize(width.dp, height.dp).background(Color.White)) {
+                            CarryOverDetails(
+                                carryOverKcal = 1_500,
+                                progress = progress,
+                                today = progress.days.first { it.planned }.date,
+                                onDrop = {},
+                            )
+                        }
                     }
                 }
             }
@@ -1205,6 +1269,36 @@ class GoalsCardScreenshotTest {
             RoborazziComposeOptions.Builder().size(widthDp = width, heightDp = height)
                 .locale("de-rDE")
                 .build()
+
+        /** A week that took over 1500 kcal; its finished days end [balancesKcal] off the diet goal. */
+        fun carryOverProgress(vararg balancesKcal: Double): DietCarryOverProgress {
+            fun day(index: Int, balanceKcal: Double?) =
+                GoalEnergyOptimizationDay(
+                    date = LocalDate(2026, 12, 28).plus(index, DateTimeUnit.DAY),
+                    consumedEnergyKcal = balanceKcal?.let { 1_800.0 + it } ?: 0.0,
+                    baseEnergyGoalKcal = 2_300.0,
+                    burnedEnergyKcal = 0.0,
+                    dietEnergyDeficitKcal = 500.0,
+                )
+            val todayIndex = balancesKcal.size
+            val today = day(todayIndex, null)
+            return dietCarryOverProgress(
+                today = assertNotNull(today.date),
+                weekDays = balancesKcal.mapIndexed(::day) + today,
+                plannedFutureDays = (todayIndex + 1..6).map { day(it, null) },
+                openingCarryOverKcal = 1_500.0,
+                maxEnergyDeficitKcal = 900.0,
+                minEnergyDeficitKcal = null,
+            )
+        }
+
+        val CarryOverFixture =
+            WeekCarryOverModel(
+                kcal = 1_500,
+                dropped = false,
+                editable = true,
+                progress = carryOverProgress(-370.0, -410.0, 740.0, -350.0),
+            )
 
         val ReferenceFixture =
             GoalsCardFixture(

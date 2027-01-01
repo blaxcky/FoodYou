@@ -541,14 +541,13 @@ internal class GoalsViewModel(
                         }
                     }
 
-                // The diet outlook only exists for the running week, like the goal it explains.
-                val dietOutlookEnabled =
+                // The days ahead only matter for the running week's outlook and carry-over.
+                val dietPlanEnabled =
                     dates.last() == today &&
                         (settings.effectiveDietEnergyDeficitKcal(today) ?: 0.0) > 0.0 &&
-                        settings.weeklyGoalBalancingEnabled(today) &&
-                        settings.maxEnergyDeficitKcal != null
+                        settings.weeklyGoalBalancingEnabled(today)
                 val plannedFutureDates =
-                    if (dietOutlookEnabled) {
+                    if (dietPlanEnabled) {
                         List(7 - today.dayOfWeek.isoDayNumber) {
                             today.plus(it + 1, DateTimeUnit.DAY)
                         }
@@ -599,7 +598,7 @@ internal class GoalsViewModel(
                         totalGoal = summaries.sumOf { it.goal },
                         today = today,
                         dietOutlook =
-                            if (dietOutlookEnabled) {
+                            if (dietPlanEnabled) {
                                 weekDietOutlook(
                                     today = today,
                                     weekDays = days.map { it.second },
@@ -620,6 +619,21 @@ internal class GoalsViewModel(
                                         kcal = it,
                                         dropped = carryOver.dropped,
                                         editable = dates.last() == today,
+                                        progress =
+                                            if (carryOver.dropped) {
+                                                null
+                                            } else {
+                                                dietCarryOverProgress(
+                                                    today = today,
+                                                    weekDays = days.map { day -> day.second },
+                                                    plannedFutureDays = plannedFuture,
+                                                    openingCarryOverKcal = carryOver.kcal,
+                                                    maxEnergyDeficitKcal =
+                                                        settings.maxEnergyDeficitKcal,
+                                                    minEnergyDeficitKcal =
+                                                        settings.minEnergyDeficitKcal,
+                                                )
+                                            },
                                     )
                                 },
                     )

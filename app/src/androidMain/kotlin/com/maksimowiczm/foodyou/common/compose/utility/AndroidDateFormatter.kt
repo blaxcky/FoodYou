@@ -25,6 +25,9 @@ class AndroidDateFormatter(private val context: Context, private val localProvid
     override val weekDayNamesShort: List<String>
         get() = DayOfWeek.entries.map { it.getDisplayName(TextStyle.SHORT, defaultLocale) }
 
+    override val weekDayNames: List<String>
+        get() = DayOfWeek.entries.map { it.getDisplayName(TextStyle.FULL, defaultLocale) }
+
     override fun formatMonthYear(date: LocalDate): String {
         val formatter = DateTimeFormatter.ofPattern("LLLL yyyy", defaultLocale)
         return date.toJavaLocalDate().format(formatter)

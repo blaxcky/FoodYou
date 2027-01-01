@@ -15,6 +15,9 @@ interface DateFormatter {
      */
     val weekDayNamesShort: List<String>
 
+    /** The full names of the days of the week, ordered starting from Monday. */
+    val weekDayNames: List<String>
+
     /**
      * Formats the specified [date] as a string in the "LLLL yyyy" format.
      *
@@ -78,6 +81,18 @@ interface DateFormatter {
 
 private val defaultDateFormatter: DateFormatter =
     object : DateFormatter {
+        override val weekDayNames: List<String>
+            get() =
+                listOf(
+                    "Monday",
+                    "Tuesday",
+                    "Wednesday",
+                    "Thursday",
+                    "Friday",
+                    "Saturday",
+                    "Sunday",
+                )
+
         override val weekDayNamesShort: List<String>
             get() = listOf("Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat")
 

@@ -53,6 +53,107 @@ internal fun dietCarryOverKcal(
     return (surplus - (savings - paidOff)).coerceAtLeast(0.0)
 }
 
+/**
+ * How far a week has paid off the surplus it took over, and how it ends if every remaining day stays
+ * on its diet goal. Like [dietCarryOverKcal], savings pay off [openingCarryOverKcal] first and only
+ * then the week's own surplus.
+ *
+ * @param today The running day, which is projected like the days after it; a date after the week for
+ *   a finished one.
+ * @param weekDays The days of the week from Monday up to [today], or all of a finished week.
+ * @param plannedFutureDays The days of the week after [today].
+ */
+internal fun dietCarryOverProgress(
+    today: LocalDate,
+    weekDays: List<GoalEnergyOptimizationDay>,
+    plannedFutureDays: List<GoalEnergyOptimizationDay>,
+    openingCarryOverKcal: Double,
+    maxEnergyDeficitKcal: Double?,
+    minEnergyDeficitKcal: Double?,
+): DietCarryOverProgress {
+    val opening = openingCarryOverKcal.coerceAtLeast(0.0)
+    var savings = 0.0
+    var surplus = 0.0
+    fun openCarryOver() = (opening - savings).coerceAtLeast(0.0)
+    fun weekBalance() = surplus - (savings - minOf(opening, savings))
+    fun count(day: GoalEnergyOptimizationDay, goalKcal: Double?, planned: Boolean): DietCarryOverDay {
+        val balance = day.dietBalanceKcal(defaultDietEnergyDeficitKcal = 0.0)
+        if (balance > 0.0) surplus += balance else savings -= balance
+        return DietCarryOverDay(
+            date = requireNotNull(day.date),
+            balanceKcal = roundedEnergyKcal(balance),
+            openCarryOverKcal = roundedEnergyKcal(openCarryOver()),
+            openWeekSurplusKcal = roundedEnergyKcal(weekBalance().coerceAtLeast(0.0)),
+            planned = planned,
+            goalKcal = goalKcal?.let(::roundedEnergyKcal),
+        )
+    }
+
+    fun goal(
+        day: GoalEnergyOptimizationDay,
+        previousDays: List<GoalEnergyOptimizationDay>,
+        laterDays: List<GoalEnergyOptimizationDay>,
+        carriedOverKcal: Double,
+    ): AdjustedEnergyGoal {
+        val date = requireNotNull(day.date)
+        return adjustedEnergyGoal(
+            selectedDate = date,
+            calculationDate = date,
+            baseEnergyGoalKcal = day.baseEnergyGoalKcal,
+            dailyEnergyDeficitKcal = day.dietEnergyDeficitKcal ?: 0.0,
+            previousDays = previousDays,
+            plannedFutureDays = laterDays,
+            maxEnergyDeficitKcal = maxEnergyDeficitKcal,
+            minEnergyDeficitKcal = minEnergyDeficitKcal,
+            carriedOverKcal = carriedOverKcal,
+        )
+    }
+
+    val (openDays, finishedDays) = weekDays.partition { requireNotNull(it.date) >= today }
+    val days =
+        finishedDays.mapTo(mutableListOf()) { count(it, goalKcal = null, planned = false) }
+    val openKcal = roundedEnergyKcal(openCarryOver())
+    val weekBalanceKcal = roundedEnergyKcal(weekBalance())
+
+    val simulatedDays = finishedDays.toMutableList()
+    val remainingDays = openDays + plannedFutureDays
+    remainingDays.forEachIndexed { index, day ->
+        val goalKcal =
+            goal(day, simulatedDays, remainingDays.drop(index + 1), opening).energyGoalKcal
+        // A locked day, or one already logged above its goal, cannot end on the goal any more.
+        val netEnergyKcal = day.consumedEnergyKcal - day.burnedEnergyKcal
+        val staysOnGoal = day.lockedSurplusKcal == null && netEnergyKcal <= goalKcal
+        val endedDay =
+            if (staysOnGoal) day.copy(consumedEnergyKcal = goalKcal + day.burnedEnergyKcal) else day
+        days += count(endedDay, goalKcal = goalKcal.takeIf { staysOnGoal }, planned = true)
+        simulatedDays += endedDay
+    }
+
+    return DietCarryOverProgress(
+        openKcal = openKcal,
+        weekBalanceKcal = weekBalanceKcal,
+        days = days,
+        goal =
+            openDays.firstOrNull()?.let { todayDay ->
+                val adjusted = goal(todayDay, finishedDays, plannedFutureDays, opening)
+                val deficitKcal = todayDay.baseEnergyGoalKcal - adjusted.energyGoalKcal
+                DietCarryOverGoal(
+                    goalKcal = roundedEnergyKcal(adjusted.energyGoalKcal),
+                    plainGoalKcal =
+                        roundedEnergyKcal(
+                            todayDay.baseEnergyGoalKcal - (todayDay.dietEnergyDeficitKcal ?: 0.0)
+                        ),
+                    withoutCarryOverKcal =
+                        roundedEnergyKcal(
+                            goal(todayDay, finishedDays, plannedFutureDays, 0.0).energyGoalKcal
+                        ),
+                    limitedToDeficitKcal =
+                        roundedEnergyKcal(deficitKcal).takeIf { adjusted.uncaughtBalanceKcal > 0.0 },
+                )
+            },
+    )
+}
+
 /** Works out the running week's [DietCarryOver] from the days of the week before. */
 internal class DietCarryOverSource(
     private val observeDiaryMealsUseCase: ObserveDiaryMealsUseCase,

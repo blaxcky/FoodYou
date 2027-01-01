@@ -74,12 +74,63 @@ internal data class WeekSummaryModel(
  *
  * @param dropped Whether the user dropped it; the diet goal then ignores it.
  * @param editable Whether it can be dropped or taken back, which only the running week allows.
+ * @param progress How far the week has paid it off; null once it is dropped.
  */
 @Immutable
 internal data class WeekCarryOverModel(
     val kcal: Int,
     val dropped: Boolean,
     val editable: Boolean,
+    val progress: DietCarryOverProgress? = null,
+)
+
+/**
+ * How far a week has paid off the surplus it took over, see [dietCarryOverProgress].
+ *
+ * @param openKcal What the finished days leave open of it.
+ * @param weekBalanceKcal The week's own open surplus; negative when it is ahead of its diet target.
+ *   Savings count here only once the surplus taken over is paid off.
+ * @param days The days from Monday on, the remaining ones projected to end on their diet goal.
+ * @param goal Today's diet goal; null for a finished week.
+ */
+@Immutable
+internal data class DietCarryOverProgress(
+    val openKcal: Int,
+    val weekBalanceKcal: Int,
+    val days: List<DietCarryOverDay>,
+    val goal: DietCarryOverGoal?,
+)
+
+/**
+ * What is open at the end of one day.
+ *
+ * @param balanceKcal The day's energy against its diet target; negative below it.
+ * @param planned Whether the day is today or still ahead.
+ * @param goalKcal The diet goal a planned day is assumed to end on; null when it counts as logged.
+ */
+@Immutable
+internal data class DietCarryOverDay(
+    val date: LocalDate,
+    val balanceKcal: Int,
+    val openCarryOverKcal: Int,
+    val openWeekSurplusKcal: Int,
+    val planned: Boolean,
+    val goalKcal: Int?,
+)
+
+/**
+ * Today's diet goal and what moves it.
+ *
+ * @param plainGoalKcal The goal without any balancing.
+ * @param withoutCarryOverKcal The goal if the surplus taken over were dropped.
+ * @param limitedToDeficitKcal The deficit the goal is capped at; null while it is not.
+ */
+@Immutable
+internal data class DietCarryOverGoal(
+    val goalKcal: Int,
+    val plainGoalKcal: Int,
+    val withoutCarryOverKcal: Int,
+    val limitedToDeficitKcal: Int?,
 )
 
 /**
