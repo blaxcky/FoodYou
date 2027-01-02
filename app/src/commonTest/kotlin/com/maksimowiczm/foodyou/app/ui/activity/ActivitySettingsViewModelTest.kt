@@ -1,5 +1,6 @@
 package com.maksimowiczm.foodyou.app.ui.activity
 
+import com.maksimowiczm.foodyou.goals.domain.entity.BasalMetabolicRateProfile
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertNull
@@ -30,6 +31,41 @@ class ActivitySettingsViewModelTest {
         assertNull("0,".toCompleteKcalPerStepOrNull())
         assertNull("0.".toCompleteKcalPerStepOrNull())
     }
+
+    @Test
+    fun suggestionUsesStoredHeightWithoutAskingForIt() {
+        val suggestion = kcalPerStepSuggestion(bodyProfile(heightCm = 180.0), heightInput = null)
+
+        assertEquals(0.026, suggestion.kcalPerStep)
+        assertEquals(180.0, suggestion.heightCm)
+        assertNull(suggestion.heightInput)
+    }
+
+    @Test
+    fun suggestionAsksForMissingOrImplausibleHeight() {
+        listOf(null, 1.8).forEach { heightCm ->
+            val suggestion = kcalPerStepSuggestion(bodyProfile(heightCm), heightInput = null)
+
+            assertNull(suggestion.kcalPerStep)
+            assertEquals("", suggestion.heightInput)
+        }
+    }
+
+    @Test
+    fun heightFieldStaysVisibleWhileItsInputIsSaved() {
+        val unfinished = kcalPerStepSuggestion(bodyProfile(heightCm = null), heightInput = "18")
+        val saved = kcalPerStepSuggestion(bodyProfile(heightCm = 180.0), heightInput = "180")
+        val corrected = kcalPerStepSuggestion(bodyProfile(heightCm = 180.0), heightInput = "18")
+
+        assertNull(unfinished.kcalPerStep)
+        assertEquals("18", unfinished.heightInput)
+        assertEquals(0.026, saved.kcalPerStep)
+        assertEquals("180", saved.heightInput)
+        assertNull(corrected.kcalPerStep)
+    }
+
+    private fun bodyProfile(heightCm: Double?) =
+        BasalMetabolicRateProfile.Empty.copy(weightKg = 80.0, heightCm = heightCm)
 
     @Test
     fun dailyStepGoalTextPrefersInputOverPersistedValue() {

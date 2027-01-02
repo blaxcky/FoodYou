@@ -21,6 +21,22 @@ class ActivityCalculationsTest {
     }
 
     @Test
+    fun suggestedKcalPerStepIsConservativeAndRoundedDown() {
+        // 80 kg × 0.5 kcal/kg/km × 0.000666 km = 0.02664
+        assertEquals(0.026, suggestKcalPerStep(weightKg = 80.0, heightCm = 180.0))
+        // 109 kg × 0.5 kcal/kg/km × 0.000666 km = 0.036297
+        assertEquals(0.036, suggestKcalPerStep(weightKg = 109.0, heightCm = 180.0))
+    }
+
+    @Test
+    fun suggestedKcalPerStepNeedsWeightAndPlausibleHeight() {
+        assertNull(suggestKcalPerStep(weightKg = null, heightCm = 180.0))
+        assertNull(suggestKcalPerStep(weightKg = 0.0, heightCm = 180.0))
+        assertNull(suggestKcalPerStep(weightKg = 80.0, heightCm = null))
+        assertNull(suggestKcalPerStep(weightKg = 80.0, heightCm = 1.8))
+    }
+
+    @Test
     fun discountedActivityEnergyAppliesPercentDiscount() {
         assertEquals(
             400.0,

@@ -14,6 +14,7 @@ fun Module.activityUi() {
     viewModel {
         ActivitySettingsViewModel(
             settingsRepository = userPreferencesRepository(),
+            bodyProfileRepository = get(),
             healthConnectActivitySync = get(),
         )
     }

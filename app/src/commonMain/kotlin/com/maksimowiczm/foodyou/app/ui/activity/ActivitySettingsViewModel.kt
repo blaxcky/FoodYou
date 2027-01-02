@@ -5,7 +5,11 @@ import androidx.lifecycle.viewModelScope
 import com.maksimowiczm.foodyou.activity.BackgroundStepsAccess
 import com.maksimowiczm.foodyou.activity.HealthConnectActivitySync
 import com.maksimowiczm.foodyou.activity.HealthConnectAvailability
+import com.maksimowiczm.foodyou.activity.domain.usecase.PLAUSIBLE_HEIGHT_CM
+import com.maksimowiczm.foodyou.activity.domain.usecase.suggestKcalPerStep
 import com.maksimowiczm.foodyou.common.domain.userpreferences.UserPreferencesRepository
+import com.maksimowiczm.foodyou.goals.domain.entity.BasalMetabolicRateProfile
+import com.maksimowiczm.foodyou.goals.domain.repository.BasalMetabolicRateProfileRepository
 import com.maksimowiczm.foodyou.settings.domain.entity.Settings
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -22,6 +26,20 @@ internal data class ActivitySettingsModel(
     val lastSyncedEpochSeconds: Long?,
     val healthConnectStatus: ActivityHealthConnectStatus,
     val backgroundStepsAccess: BackgroundStepsAccess = BackgroundStepsAccess.Unsupported,
+    val kcalPerStepSuggestion: KcalPerStepSuggestionModel = KcalPerStepSuggestionModel(),
+)
+
+/**
+ * @param kcalPerStep Display only; the user decides which value to enter. Null while body data is
+ *   missing.
+ * @param heightInput Text of the height field, or null when the body profile already has a height
+ *   and no field is needed.
+ */
+internal data class KcalPerStepSuggestionModel(
+    val kcalPerStep: Double? = null,
+    val weightKg: Double? = null,
+    val heightCm: Double? = null,
+    val heightInput: String? = null,
 )
 
 internal enum class ActivityHealthConnectStatus {
@@ -38,11 +56,16 @@ internal enum class ActivityHealthConnectStatus {
 internal class ActivitySettingsViewModel(
     private val settingsRepository: UserPreferencesRepository<Settings>,
     private val healthConnectActivitySync: HealthConnectActivitySync,
+    private val bodyProfileRepository: BasalMetabolicRateProfileRepository,
 ) : ViewModel() {
     private val healthConnectStatus = MutableStateFlow(ActivityHealthConnectStatus.Checking)
     private val backgroundStepsAccess = MutableStateFlow(BackgroundStepsAccess.Unsupported)
     private val kcalPerStepInput = MutableStateFlow<String?>(null)
     private val dailyStepGoalInput = MutableStateFlow<String?>(null)
+    private val heightInput = MutableStateFlow<String?>(null)
+
+    private val kcalPerStepSuggestion =
+        combine(bodyProfileRepository.observeProfile(), heightInput, ::kcalPerStepSuggestion)
 
     val model: StateFlow<ActivitySettingsModel?> =
         combine(
@@ -73,6 +96,9 @@ internal class ActivitySettingsViewModel(
                     backgroundStepsAccess = backgroundAccess,
                 )
             }
+            .combine(kcalPerStepSuggestion) { model, suggestion ->
+                model.copy(kcalPerStepSuggestion = suggestion)
+            }
             .stateIn(viewModelScope, SharingStarted.WhileSubscribed(2_000), null)
 
     init {
@@ -86,6 +112,20 @@ internal class ActivitySettingsViewModel(
 
         viewModelScope.launch {
             settingsRepository.update { copy(stepsCaloriesPerStepKcal = parsed) }
+        }
+    }
+
+    /** Stores the height in the body profile, which the basal metabolic rate estimate shares. */
+    fun setHeightCm(value: String) {
+        heightInput.value = value
+        val parsed = value.toPlausibleHeightCmOrNull()
+        if (value.isNotBlank() && parsed == null) return
+
+        viewModelScope.launch {
+            val profile = bodyProfileRepository.observeProfile().first()
+            if (profile.heightCm != parsed) {
+                bodyProfileRepository.updateProfile(profile.copy(heightCm = parsed))
+            }
         }
     }
 
@@ -196,6 +236,24 @@ internal fun String.toCompleteKcalPerStepOrNull(): Double? {
     val normalized = trim().replace(',', '.')
     if (normalized.endsWith(".")) return null
     return normalized.toDoubleOrNull()?.takeIf { it >= 0.0 }
+}
+
+internal fun String.toPlausibleHeightCmOrNull(): Double? =
+    trim().replace(',', '.').toDoubleOrNull()?.takeIf { it in PLAUSIBLE_HEIGHT_CM }
+
+/** An edited [heightInput] wins over the stored height and keeps its field on screen. */
+internal fun kcalPerStepSuggestion(
+    profile: BasalMetabolicRateProfile,
+    heightInput: String?,
+): KcalPerStepSuggestionModel {
+    val storedHeightCm = profile.heightCm?.takeIf { it in PLAUSIBLE_HEIGHT_CM }
+    val heightCm = if (heightInput != null) heightInput.toPlausibleHeightCmOrNull() else storedHeightCm
+    return KcalPerStepSuggestionModel(
+        kcalPerStep = suggestKcalPerStep(profile.weightKg, heightCm),
+        weightKg = profile.weightKg,
+        heightCm = heightCm,
+        heightInput = heightInput ?: if (storedHeightCm == null) "" else null,
+    )
 }
 
 internal fun dailyStepGoalText(input: String?, persisted: Int?): String =
