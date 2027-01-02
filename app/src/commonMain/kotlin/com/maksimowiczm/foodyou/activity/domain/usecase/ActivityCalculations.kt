@@ -9,10 +9,13 @@ import kotlin.math.floor
  */
 private const val NET_WALKING_KCAL_PER_KG_PER_KM = 0.5
 
-/** Low end of the common height-based estimates (up to 0.45); everyday steps are often short. */
-private const val STEP_LENGTH_PER_HEIGHT = 0.37
+/** Slightly below the common 0.414, because everyday steps are often short. */
+private const val STEP_LENGTH_PER_HEIGHT = 0.40
 
 private const val CENTIMETERS_PER_KILOMETER = 100_000.0
+
+/** Keeps floating-point noise from rounding an exact value such as 0.036 down to 0.035. */
+private const val ROUNDING_TOLERANCE = 1e-9
 
 /** Body heights outside this range are treated as typing errors or unfinished input. */
 val PLAUSIBLE_HEIGHT_CM = 100.0..250.0
@@ -29,7 +32,7 @@ fun suggestKcalPerStep(weightKg: Double?, heightCm: Double?): Double? {
     val height = heightCm?.takeIf { it in PLAUSIBLE_HEIGHT_CM } ?: return null
     val stepLengthKm = height * STEP_LENGTH_PER_HEIGHT / CENTIMETERS_PER_KILOMETER
     val kcalPerStep = weight * NET_WALKING_KCAL_PER_KG_PER_KM * stepLengthKm
-    return (floor(kcalPerStep * 1_000.0) / 1_000.0).takeIf { it > 0.0 }
+    return (floor(kcalPerStep * 1_000.0 + ROUNDING_TOLERANCE) / 1_000.0).takeIf { it > 0.0 }
 }
 
 fun calculateNetEnergyKcal(consumedKcal: Double, burnedKcal: Double): Double =

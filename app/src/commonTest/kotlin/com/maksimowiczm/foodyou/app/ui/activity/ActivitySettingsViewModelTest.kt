@@ -36,7 +36,7 @@ class ActivitySettingsViewModelTest {
     fun suggestionUsesStoredHeightWithoutAskingForIt() {
         val suggestion = kcalPerStepSuggestion(bodyProfile(heightCm = 180.0), heightInput = null)
 
-        assertEquals(0.026, suggestion.kcalPerStep)
+        assertEquals(0.028, suggestion.kcalPerStep)
         assertEquals(180.0, suggestion.heightCm)
         assertNull(suggestion.heightInput)
     }
@@ -59,7 +59,7 @@ class ActivitySettingsViewModelTest {
 
         assertNull(unfinished.kcalPerStep)
         assertEquals("18", unfinished.heightInput)
-        assertEquals(0.026, saved.kcalPerStep)
+        assertEquals(0.028, saved.kcalPerStep)
         assertEquals("180", saved.heightInput)
         assertNull(corrected.kcalPerStep)
     }

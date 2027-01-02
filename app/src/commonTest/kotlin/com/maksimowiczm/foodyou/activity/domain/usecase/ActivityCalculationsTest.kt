@@ -22,10 +22,20 @@ class ActivityCalculationsTest {
 
     @Test
     fun suggestedKcalPerStepIsConservativeAndRoundedDown() {
-        // 80 kg × 0.5 kcal/kg/km × 0.000666 km = 0.02664
-        assertEquals(0.026, suggestKcalPerStep(weightKg = 80.0, heightCm = 180.0))
-        // 109 kg × 0.5 kcal/kg/km × 0.000666 km = 0.036297
-        assertEquals(0.036, suggestKcalPerStep(weightKg = 109.0, heightCm = 180.0))
+        // 80 kg × 0.5 kcal/kg/km × 0.00072 km = 0.0288
+        assertEquals(0.028, suggestKcalPerStep(weightKg = 80.0, heightCm = 180.0))
+        // 110 kg × 0.5 kcal/kg/km × 0.000744 km = 0.04092
+        assertEquals(0.040, suggestKcalPerStep(weightKg = 110.0, heightCm = 186.0))
+    }
+
+    @Test
+    fun suggestedKcalPerStepKeepsExactValues() {
+        // Every multiple of 25 kg at 200 cm lands exactly on a multiple of 0.01.
+        listOf(25.0 to 0.01, 50.0 to 0.02, 75.0 to 0.03, 100.0 to 0.04, 125.0 to 0.05).forEach {
+            (weightKg, expected) ->
+            assertEquals(expected, suggestKcalPerStep(weightKg, heightCm = 200.0))
+        }
+        assertEquals(0.036, suggestKcalPerStep(weightKg = 100.0, heightCm = 180.0))
     }
 
     @Test
