@@ -271,34 +271,39 @@ class StepSyncCoordinatorTest {
     }
 
     @Test
-    fun readingTodayCountsStepsAfterExclusionsWithoutSavingAnything() = runTest {
+    fun readingRecentStepsCountsBothDaysAfterExclusionsWithoutSavingAnything() = runTest {
         val f = fixture()
+        val yesterday = today.minus(1, DateTimeUnit.DAY)
         f.source.values[today] = 1_000L
+        f.source.values[yesterday] = 9_000L
         f.source.excludedValue = 250L
         f.repository.periods = listOf(StepExclusionPeriod(today, 480, 540))
         val settings = f.settings.value
 
-        assertEquals(TodayStepsResult.Read(TodaySteps(today, 750L, f.clock.instant)), f.coordinator.readToday())
+        assertEquals(
+            RecentStepsResult.Read(RecentSteps(today, 750L, 9_000L, f.clock.instant)),
+            f.coordinator.readRecent(),
+        )
 
         assertEquals(0, f.repository.writeCalls)
         assertEquals(settings, f.settings.value)
-        assertTrue(f.source.groupedCalls.isEmpty())
+        assertEquals(1, f.source.groupedCalls.size)
     }
 
     @Test
-    fun readingTodayReportsMissingAccessAndFailures() = runTest {
+    fun readingRecentStepsReportsMissingAccessAndFailures() = runTest {
         val f = fixture()
         f.source.failure = IllegalStateException("Failed read")
-        assertEquals(TodayStepsResult.Failed, f.coordinator.readToday())
+        assertEquals(RecentStepsResult.Failed, f.coordinator.readRecent())
         f.source.failure = StepSyncPermissionException()
-        assertEquals(TodayStepsResult.NoAccess, f.coordinator.readToday())
-        f.source.singleCalls.clear()
+        assertEquals(RecentStepsResult.NoAccess, f.coordinator.readRecent())
+        f.source.groupedCalls.clear()
         f.access = HealthConnectSyncResult.MissingPermission
-        assertEquals(TodayStepsResult.NoAccess, f.coordinator.readToday())
+        assertEquals(RecentStepsResult.NoAccess, f.coordinator.readRecent())
         f.access = null
         f.settings.update { copy(healthConnectStepsEnabled = false) }
-        assertEquals(TodayStepsResult.NoAccess, f.coordinator.readToday())
-        assertTrue(f.source.singleCalls.isEmpty())
+        assertEquals(RecentStepsResult.NoAccess, f.coordinator.readRecent())
+        assertTrue(f.source.groupedCalls.isEmpty())
     }
 
     private suspend fun fixture(): Fixture {

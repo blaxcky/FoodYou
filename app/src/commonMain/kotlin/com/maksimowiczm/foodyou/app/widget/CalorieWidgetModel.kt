@@ -10,6 +10,7 @@ import com.maksimowiczm.foodyou.app.ui.home.goals.roundedRemainingEnergyKcal
 import com.maksimowiczm.foodyou.settings.domain.entity.DEFAULT_GOAL_GAUGE_DIET_LABEL_SIZE_PERCENT
 import com.maksimowiczm.foodyou.settings.domain.entity.DEFAULT_GOAL_GAUGE_MARKER_GAP_DEGREES
 import com.maksimowiczm.foodyou.settings.domain.entity.GoalGaugeCapMarkerStyle
+import kotlin.time.Instant
 import kotlinx.datetime.LocalDate
 
 internal data class CalorieWidgetModel(
@@ -33,6 +34,8 @@ internal data class CalorieWidgetModel(
     val dietLabelSizePercent: Int = DEFAULT_GOAL_GAUGE_DIET_LABEL_SIZE_PERCENT,
     /** How a goal off the gauge's ring is marked on its end cap, as on the goals card. */
     val capMarkerStyle: GoalGaugeCapMarkerStyle = GoalGaugeCapMarkerStyle.Teardrop,
+    /** When today's steps were last read, by a sync or automatically; null if not read today. */
+    val stepsReadAt: Instant? = null,
 )
 
 internal fun calorieWidgetModel(
@@ -53,6 +56,7 @@ internal fun calorieWidgetModel(
     markerGapDegrees: Int = DEFAULT_GOAL_GAUGE_MARKER_GAP_DEGREES,
     dietLabelSizePercent: Int = DEFAULT_GOAL_GAUGE_DIET_LABEL_SIZE_PERCENT,
     capMarkerStyle: GoalGaugeCapMarkerStyle = GoalGaugeCapMarkerStyle.Teardrop,
+    stepsReadAt: Instant? = null,
 ): CalorieWidgetModel {
     val netEnergyKcal = roundedNetEnergyKcal(eatenKcal, burnedKcal)
     val optimizedGoal =
@@ -115,5 +119,6 @@ internal fun calorieWidgetModel(
         markerGapDegrees = markerGapDegrees,
         dietLabelSizePercent = dietLabelSizePercent,
         capMarkerStyle = capMarkerStyle,
+        stepsReadAt = stepsReadAt,
     )
 }

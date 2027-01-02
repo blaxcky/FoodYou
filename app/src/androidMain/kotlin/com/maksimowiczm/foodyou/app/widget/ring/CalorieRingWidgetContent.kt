@@ -50,6 +50,8 @@ import com.maksimowiczm.foodyou.app.widget.calorieWidgetLaunchIntent
 import com.maksimowiczm.foodyou.app.widget.calorieWidgetProgress
 import com.maksimowiczm.foodyou.app.widget.formatWidgetDate
 import com.maksimowiczm.foodyou.app.widget.formatWidgetNumber
+import com.maksimowiczm.foodyou.app.widget.formatWidgetTime
+import com.maksimowiczm.foodyou.app.widget.widgetTimeDescription
 import kotlin.math.abs
 import kotlin.math.min
 import kotlin.math.roundToInt
@@ -120,7 +122,10 @@ internal fun GlanceModifier.widgetCornerRadius(): GlanceModifier =
         cornerRadius(18.dp)
     }
 
-/** Today's date on the left and the counted steps on the right; shared by the calorie widgets. */
+/**
+ * Today's date with the time of the last step reading on the left and the counted steps on the
+ * right; shared by the calorie widgets.
+ */
 @Composable
 internal fun WidgetHeaderRow(
     context: Context,
@@ -142,17 +147,37 @@ internal fun WidgetHeaderRow(
             modifier = GlanceModifier.size(dateIconSize),
         )
         Spacer(modifier = GlanceModifier.width(6.dp))
-        Text(
-            text = context.formatWidgetDate(model.date),
-            style =
-                TextStyle(
-                    color = GlanceTheme.colors.onSurfaceVariant,
-                    fontSize = dateTextSize,
-                    fontWeight = FontWeight.Medium,
-                ),
-            maxLines = 1,
+        Row(
             modifier = GlanceModifier.defaultWeight(),
-        )
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Text(
+                text = context.formatWidgetDate(model.date),
+                style =
+                    TextStyle(
+                        color = GlanceTheme.colors.onSurfaceVariant,
+                        fontSize = dateTextSize,
+                        fontWeight = FontWeight.Medium,
+                    ),
+                maxLines = 1,
+            )
+            model.stepsReadAt?.let { readAt ->
+                Spacer(modifier = GlanceModifier.width(4.dp))
+                Text(
+                    text = context.formatWidgetTime(readAt),
+                    style =
+                        TextStyle(
+                            color = ColorProvider(R.color.widget_calories_time_text),
+                            fontSize = (dateTextSize.value - 2).sp,
+                        ),
+                    maxLines = 1,
+                    modifier =
+                        GlanceModifier.semantics {
+                            contentDescription = context.widgetTimeDescription(readAt)
+                        },
+                )
+            }
+        }
         Image(
             provider = ImageProvider(R.drawable.ic_widget_walk),
             contentDescription = null,

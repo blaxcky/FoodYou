@@ -17,6 +17,9 @@ import com.maksimowiczm.foodyou.app.widget.ring.write
 import java.util.Locale
 import kotlinx.coroutines.runBlocking
 import kotlinx.datetime.LocalDate
+import kotlinx.datetime.LocalDateTime
+import kotlinx.datetime.TimeZone
+import kotlinx.datetime.toInstant
 import org.junit.After
 import org.junit.Before
 import org.junit.Test
@@ -192,7 +195,9 @@ class CalorieGaugeWidgetScreenshotTest {
     }
 
     /** The diet goal is exceeded while Optimized and Normal still have energy left. */
-    private fun today() = model(eatenKcal = 1169, burnedKcal = 80)
+    private fun today() =
+        model(eatenKcal = 1169, burnedKcal = 80)
+            .copy(stepsReadAt = LocalDateTime(2026, 11, 5, 14, 32).toInstant(TimeZone.currentSystemDefault()))
 
     private fun morning() = model(eatenKcal = 420, burnedKcal = 0, steps = 312)
 

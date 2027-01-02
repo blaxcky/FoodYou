@@ -7,6 +7,7 @@
     <string name="widget_calories_left_lowercase">übrig</string>
     <string name="widget_calories_steps_format">%1$s Schritte</string>
     <string name="widget_calories_today_format">Heute, %1$s</string>
+    <string name="widget_calories_steps_read_at_format">Schritte abgeglichen um %1$s</string>
     <string name="widget_calories_normal">Normal</string>
     <string name="widget_calories_optimized">Optimiert</string>
     <string name="widget_calories_diet">Diät</string>

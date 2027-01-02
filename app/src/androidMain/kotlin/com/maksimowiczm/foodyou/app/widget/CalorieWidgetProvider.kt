@@ -98,7 +98,7 @@ class CalorieWidgetProvider : AppWidgetProvider() {
             }
         }
 
-        /** Shows the latest steps without calculating the calories again. */
+        /** Shows what was calculated last, see [CalorieWidgetUpdater.loadShownModel]. */
         internal suspend fun updateAllShown(context: Context) {
             val updater = updater()
             updater.update(context, appWidgetIds(context), updater::loadShownModel)

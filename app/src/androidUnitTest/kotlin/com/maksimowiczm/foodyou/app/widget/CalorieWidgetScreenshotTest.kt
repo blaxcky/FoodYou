@@ -12,6 +12,9 @@ import java.util.Locale
 import kotlin.test.assertEquals
 import kotlin.test.assertTrue
 import kotlinx.datetime.LocalDate
+import kotlinx.datetime.LocalDateTime
+import kotlinx.datetime.TimeZone
+import kotlinx.datetime.toInstant
 import org.junit.After
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -88,7 +91,10 @@ class CalorieWidgetScreenshotTest {
             val header = date.parent as ViewGroup
             assertEquals(expected, count.text.toString())
             assertEquals("$expected Schritte", count.contentDescription.toString())
-            assertEquals(date.textSize, count.textSize)
+            // Only a header without enough room shrinks the date, to keep the time next to it visible.
+            assertTrue(date.textSize <= count.textSize)
+            if (name == "normal") assertEquals(date.textSize, count.textSize)
+            assertTrue(date.text.endsWith("(14:32)"))
             assertEquals(date.currentTextColor, count.currentTextColor)
             assertEquals(1, date.lineCount)
             assertEquals(1, count.lineCount)
@@ -99,7 +105,10 @@ class CalorieWidgetScreenshotTest {
             assertEquals(date.top + date.height / 2, count.top + count.height / 2)
             assertTrue(kotlin.math.abs(icon.top + icon.height / 2 - header.height / 2) <= 1)
             assertEquals(if (large) 34 else 24, header.height)
-            if (fontScale > 1f && steps >= 10_000) assertTrue(date.layout.getEllipsisCount(0) > 0)
+            // The large layout's other texts do not fit the minimum width either.
+            if (fontScale == 1f && (!large || name == "normal")) {
+                assertEquals(0, date.layout.getEllipsisCount(0))
+            }
             val positions = (1 until root.childCount).map { root.getChildAt(it).top }
             assertEquals(if (large) listOf(81, 196, 230) else listOf(46, 122), positions)
             contentPositions?.let { assertEquals(it, positions) }
@@ -133,6 +142,7 @@ class CalorieWidgetScreenshotTest {
             dietEnergyDeficitKcal = dietEnergyDeficitKcal,
             previousDays = emptyList(),
             optimizedGoalEnabled = optimizedGoalEnabled,
+            stepsReadAt = LocalDateTime(2026, 9, 8, 14, 32).toInstant(TimeZone.currentSystemDefault()),
         )
         val root = createCalorieWidgetRemoteViews(
             context,

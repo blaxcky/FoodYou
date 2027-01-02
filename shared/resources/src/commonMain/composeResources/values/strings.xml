@@ -336,8 +336,8 @@
     <string name="label_daily_step_goal">Daily step goal</string>
     <string name="description_daily_step_goal">Leave empty to hide the step goal</string>
     <string name="headline_widget_steps">Steps in the widget</string>
-    <string name="description_widget_steps_automatic">Updated automatically every 5 minutes. Calories only change with a sync.</string>
-    <string name="description_widget_steps_permission">Tap to allow background access, so the widget can update the steps every 5 minutes</string>
+    <string name="description_widget_steps_automatic">Updated automatically every 2 minutes, along with the calories. The app itself only changes with a sync.</string>
+    <string name="description_widget_steps_permission">Tap to allow background access, so the widget can update steps and calories every 2 minutes</string>
     <string name="headline_activity_section_steps">Steps</string>
     <string name="headline_activity_section_training_app">From training app</string>
     <string name="headline_activity_section_manual">Your entries</string>

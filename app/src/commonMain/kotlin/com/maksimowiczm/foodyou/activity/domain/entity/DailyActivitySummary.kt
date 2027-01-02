@@ -11,6 +11,6 @@ data class DailyActivitySummary(
     val totalEnergyKcal: Double,
     val importedEnergyKcal: Double = 0.0,
     val workoutEnergyKcal: Double = 0.0,
-    /** When the steps were last synced; null without a sync of this day. */
+    /** When the steps were last synced, or read for the widgets; null if neither happened. */
     val stepsSyncedAt: Instant? = null,
 )

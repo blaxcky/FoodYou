@@ -3,6 +3,7 @@
     <color name="widget_calories_card">#FFFFFFFF</color>
     <color name="widget_calories_text">#FF111111</color>
     <color name="widget_calories_muted_text">#FF232323</color>
+    <color name="widget_calories_time_text">#FF767676</color>
     <color name="widget_calories_blue">#FF245FD8</color>
     <color name="widget_calories_blue_soft">#FFEFF7F1</color>
     <color name="widget_calories_orange">#FFF15900</color>

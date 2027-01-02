@@ -125,9 +125,9 @@ private class AndroidHealthConnectActivitySync(
     override suspend fun syncSteps(dates: List<LocalDate>): HealthConnectSyncResult =
         coordinator.syncDates(dates)
 
-    override suspend fun readTodaySteps(): TodayStepsResult =
-        if (backgroundStepsAccess() == BackgroundStepsAccess.Granted) coordinator.readToday()
-        else TodayStepsResult.NoAccess
+    override suspend fun readRecentSteps(): RecentStepsResult =
+        if (backgroundStepsAccess() == BackgroundStepsAccess.Granted) coordinator.readRecent()
+        else RecentStepsResult.NoAccess
 
     private fun client(): HealthConnectClient = HealthConnectClient.getOrCreate(context)
 

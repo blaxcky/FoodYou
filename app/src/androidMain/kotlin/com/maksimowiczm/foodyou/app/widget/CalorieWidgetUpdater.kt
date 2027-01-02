@@ -5,10 +5,15 @@ import android.appwidget.AppWidgetManager
 import android.content.Context
 import android.content.Intent
 import android.os.Build
+import android.text.SpannableStringBuilder
+import android.text.Spanned
+import android.text.format.DateFormat
+import android.text.style.ForegroundColorSpan
+import android.text.style.RelativeSizeSpan
 import android.view.View
 import android.widget.RemoteViews
 import com.maksimowiczm.foodyou.R
-import com.maksimowiczm.foodyou.activity.TodaySteps
+import com.maksimowiczm.foodyou.activity.RecentSteps
 import com.maksimowiczm.foodyou.activity.domain.repository.ActivityRepository
 import com.maksimowiczm.foodyou.app.infrastructure.android.ACTION_OPEN_HOME
 import com.maksimowiczm.foodyou.app.infrastructure.android.MainActivity
@@ -29,7 +34,9 @@ import com.maksimowiczm.foodyou.settings.domain.entity.lockedDaySurplus
 import com.maksimowiczm.foodyou.settings.domain.entity.weeklyGoalBalancingEnabled
 import java.time.format.DateTimeFormatter
 import java.text.NumberFormat
+import java.util.Date
 import java.util.Locale
+import kotlin.time.Instant
 import kotlinx.coroutines.flow.first
 import kotlinx.datetime.DateTimeUnit
 import kotlinx.datetime.LocalDate
@@ -62,15 +69,23 @@ internal class CalorieWidgetUpdater(
         }
     }
 
-    /** Returns whether the widgets have to be updated to show [steps]. */
-    suspend fun saveSteps(steps: TodaySteps): Boolean = snapshotStore.saveSteps(steps)
+    /** Makes [loadShownModel] include [steps] and the calories they burned. */
+    suspend fun saveSteps(steps: RecentSteps) {
+        if (!snapshotStore.saveSteps(steps)) loadModel()
+    }
 
     /** What the widgets show with the latest steps, calculated anew only when the day changed. */
     suspend fun loadShownModel(): CalorieWidgetModel =
         snapshotStore.model()?.takeIf { it.date == dateProvider.now().date } ?: loadModel()
 
-    internal suspend fun loadModel(): CalorieWidgetModel {
+    internal suspend fun loadModel(): CalorieWidgetModel = snapshotStore.saveModel(::calculateModel)
+
+    private suspend fun calculateModel(): CalorieWidgetModel {
         val settings = settingsRepository.observe().first()
+        // Covers every day the goals depend on, including last week's carry-over on a Monday.
+        val activityRepository =
+            snapshotStore.steps()?.takeIf { settings.healthConnectStepsEnabled }
+                ?.let { NewerStepsActivityRepository(activityRepository, it) } ?: activityRepository
         val today = dateProvider.now().date
         val facts = observeDiaryMealsUseCase.observeNutritionFacts(today).first()
         val goal = goalsRepository.observeDailyGoals(today).first()
@@ -123,19 +138,12 @@ internal class CalorieWidgetUpdater(
             DietCarryOverSource(observeDiaryMealsUseCase, goalsRepository, activityRepository)
                 .observe(today, settings)
                 .first()
-        val stepsSyncedAt = activity.stepsSyncedAt
-        val newerSteps =
-            snapshotStore.steps()?.takeIf {
-                settings.healthConnectStepsEnabled &&
-                    it.date == today &&
-                    (stepsSyncedAt == null || it.readAt > stepsSyncedAt)
-            }
 
         return calorieWidgetModel(
             today = today,
             eatenKcal = facts.energy.value ?: 0.0,
             burnedKcal = activity.totalEnergyKcal,
-            countedSteps = newerSteps?.countedSteps ?: activity.countedSteps,
+            countedSteps = activity.countedSteps,
             baseGoalKcal = goal[NutritionFactsField.Energy],
             dietEnergyDeficitKcal = settings.effectiveDietEnergyDeficitKcal(today),
             todayEnergyGoalReductionKcal =
@@ -150,7 +158,8 @@ internal class CalorieWidgetUpdater(
             markerGapDegrees = settings.widgetGaugeMarkerGapDegrees,
             dietLabelSizePercent = settings.widgetGaugeDietLabelSizePercent,
             capMarkerStyle = settings.goalGaugeCapMarkerStyle,
-        ).also { snapshotStore.saveModel(it) }
+            stepsReadAt = activity.stepsSyncedAt,
+        )
     }
 
     private fun createRemoteViews(
@@ -192,7 +201,8 @@ private fun RemoteViews.setValues(context: Context, model: CalorieWidgetModel) {
         R.id.widget_calories_burned_section,
         calorieWidgetScanBarcodePendingIntent(context),
     )
-    setTextViewText(R.id.widget_calories_date, context.formatWidgetDate(model.date))
+    setTextViewText(R.id.widget_calories_date, context.widgetDateWithTime(model))
+    setContentDescription(R.id.widget_calories_date, context.widgetDateDescription(model))
     val steps = context.formatWidgetNumber(model.countedSteps)
     setTextViewText(R.id.widget_calories_steps, steps)
     setContentDescription(
@@ -337,6 +347,39 @@ internal fun Context.formatWidgetNumber(value: Int): String =
 
 internal fun Context.formatWidgetNumber(value: Long): String =
     NumberFormat.getIntegerInstance().format(value)
+
+/** The date followed by the small, gray time of the last step reading. */
+private fun Context.widgetDateWithTime(model: CalorieWidgetModel): CharSequence {
+    val date = formatWidgetDate(model.date)
+    val time = model.stepsReadAt?.let { formatWidgetTime(it) } ?: return date
+    return SpannableStringBuilder(date).append(" ").apply {
+        val start = length
+        append(time)
+        setSpan(RelativeSizeSpan(0.75f), start, length, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
+        setSpan(
+            ForegroundColorSpan(getColor(R.color.widget_calories_time_text)),
+            start,
+            length,
+            Spanned.SPAN_EXCLUSIVE_EXCLUSIVE,
+        )
+    }
+}
+
+private fun Context.widgetDateDescription(model: CalorieWidgetModel): String =
+    listOfNotNull(
+            formatWidgetDate(model.date),
+            model.stepsReadAt?.let { widgetTimeDescription(it) },
+        )
+        .joinToString()
+
+/** The time of day in parentheses, in the 12 or 24 hour format chosen on the device. */
+internal fun Context.formatWidgetTime(instant: Instant): String = "(${formatTime(instant)})"
+
+internal fun Context.widgetTimeDescription(instant: Instant): String =
+    getString(R.string.widget_calories_steps_read_at_format, formatTime(instant))
+
+private fun Context.formatTime(instant: Instant): String =
+    DateFormat.getTimeFormat(this).format(Date(instant.toEpochMilliseconds()))
 
 internal fun Context.formatWidgetDate(date: LocalDate): String {
     val locale = Locale.getDefault()

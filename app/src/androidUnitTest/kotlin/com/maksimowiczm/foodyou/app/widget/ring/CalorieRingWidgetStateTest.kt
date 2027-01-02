@@ -8,6 +8,7 @@ import kotlin.test.assertEquals
 import kotlin.test.assertFalse
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
+import kotlin.time.Instant
 import kotlinx.datetime.LocalDate
 
 class CalorieRingWidgetStateTest {
@@ -24,6 +25,7 @@ class CalorieRingWidgetStateTest {
                 previousDays = emptyList(),
                 dietLabelSizePercent = 130,
                 capMarkerStyle = GoalGaugeCapMarkerStyle.Diamond,
+                stepsReadAt = Instant.fromEpochSeconds(1_789_482_720),
             )
 
         val preferences = mutablePreferencesOf().apply { write(model) }

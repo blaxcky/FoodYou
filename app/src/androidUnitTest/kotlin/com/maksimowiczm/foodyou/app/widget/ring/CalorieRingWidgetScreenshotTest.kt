@@ -17,6 +17,9 @@ import com.maksimowiczm.foodyou.app.ui.home.goals.GoalEnergyOptimizationDay
 import java.util.Locale
 import kotlinx.coroutines.runBlocking
 import kotlinx.datetime.LocalDate
+import kotlinx.datetime.LocalDateTime
+import kotlinx.datetime.TimeZone
+import kotlinx.datetime.toInstant
 import org.junit.After
 import org.junit.Before
 import org.junit.Test
@@ -145,6 +148,7 @@ class CalorieRingWidgetScreenshotTest {
             baseGoalKcal = 2000.0,
             dietEnergyDeficitKcal = 300.0,
             previousDays = overEatenDay(),
+            stepsReadAt = LocalDateTime(2026, 9, 15, 14, 32).toInstant(TimeZone.currentSystemDefault()),
         )
 
     private fun overflow() =

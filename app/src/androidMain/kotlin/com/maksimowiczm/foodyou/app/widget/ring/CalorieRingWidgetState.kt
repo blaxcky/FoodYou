@@ -10,6 +10,7 @@ import com.maksimowiczm.foodyou.app.widget.CalorieWidgetModel
 import com.maksimowiczm.foodyou.settings.domain.entity.DEFAULT_GOAL_GAUGE_DIET_LABEL_SIZE_PERCENT
 import com.maksimowiczm.foodyou.settings.domain.entity.DEFAULT_GOAL_GAUGE_MARKER_GAP_DEGREES
 import com.maksimowiczm.foodyou.settings.domain.entity.GoalGaugeCapMarkerStyle
+import kotlin.time.Instant
 import kotlinx.datetime.LocalDate
 
 /** Stores the widget model in the Glance widget state so `update()` always renders fresh data. */
@@ -30,6 +31,7 @@ internal object CalorieRingWidgetState {
     val markerGapDegrees = intPreferencesKey("marker_gap_degrees")
     val dietLabelSizePercent = intPreferencesKey("diet_label_size_percent")
     val capMarkerStyle = stringPreferencesKey("cap_marker_style")
+    val stepsReadAt = longPreferencesKey("steps_read_at")
 }
 
 internal fun MutablePreferences.write(model: CalorieWidgetModel) {
@@ -49,9 +51,10 @@ internal fun MutablePreferences.write(model: CalorieWidgetModel) {
     this[CalorieRingWidgetState.markerGapDegrees] = model.markerGapDegrees
     this[CalorieRingWidgetState.dietLabelSizePercent] = model.dietLabelSizePercent
     this[CalorieRingWidgetState.capMarkerStyle] = model.capMarkerStyle.name
+    setOrRemove(CalorieRingWidgetState.stepsReadAt, model.stepsReadAt?.epochSeconds)
 }
 
-private fun MutablePreferences.setOrRemove(key: Preferences.Key<Int>, value: Int?) {
+private fun <T : Any> MutablePreferences.setOrRemove(key: Preferences.Key<T>, value: T?) {
     if (value == null) remove(key) else this[key] = value
 }
 
@@ -85,5 +88,6 @@ internal fun Preferences.toCalorieWidgetModel(): CalorieWidgetModel? {
             this[CalorieRingWidgetState.capMarkerStyle]
                 ?.let { name -> GoalGaugeCapMarkerStyle.entries.firstOrNull { it.name == name } }
                 ?: GoalGaugeCapMarkerStyle.Teardrop,
+        stepsReadAt = this[CalorieRingWidgetState.stepsReadAt]?.let(Instant::fromEpochSeconds),
     )
 }

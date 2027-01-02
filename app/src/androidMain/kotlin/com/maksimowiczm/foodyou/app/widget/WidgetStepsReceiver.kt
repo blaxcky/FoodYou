@@ -11,7 +11,7 @@ import android.os.Build
 import android.os.SystemClock
 import android.util.Log
 import com.maksimowiczm.foodyou.activity.HealthConnectActivitySync
-import com.maksimowiczm.foodyou.activity.TodayStepsResult
+import com.maksimowiczm.foodyou.activity.RecentStepsResult
 import com.maksimowiczm.foodyou.app.widget.gauge.CalorieGaugeWidget
 import com.maksimowiczm.foodyou.app.widget.gauge.CalorieGaugeWidgetReceiver
 import com.maksimowiczm.foodyou.app.widget.ring.CalorieRingWidget
@@ -23,9 +23,9 @@ import kotlinx.coroutines.withTimeoutOrNull
 import org.koin.core.context.GlobalContext
 
 /**
- * Keeps the step count in the widgets current every [REFRESH_INTERVAL_MILLIS] while the device is
- * awake. Only the steps are read and shown: nothing is synced, and the calories stay as they are
- * until the next regular sync.
+ * Keeps the steps and the calories they burned current in the widgets every
+ * [REFRESH_INTERVAL_MILLIS] while the device is awake. Nothing is synced: the app itself keeps
+ * showing the steps and calories of the last regular sync.
  */
 class WidgetStepsReceiver : BroadcastReceiver() {
     override fun onReceive(context: Context, intent: Intent) {
@@ -36,7 +36,7 @@ class WidgetStepsReceiver : BroadcastReceiver() {
 
     companion object {
         private const val TAG = "WidgetSteps"
-        private const val REFRESH_INTERVAL_MILLIS = 5 * 60_000L
+        private const val REFRESH_INTERVAL_MILLIS = 2 * 60_000L
         private const val RETRY_INTERVAL_MILLIS = 60_000L
 
         /** Leaves time to update the widgets within the 10 s a foreground broadcast may take. */
@@ -62,18 +62,19 @@ class WidgetStepsReceiver : BroadcastReceiver() {
             val koin = GlobalContext.get()
             val result =
                 withTimeoutOrNull(READ_TIMEOUT_MILLIS) {
-                    koin.get<HealthConnectActivitySync>().readTodaySteps()
-                } ?: TodayStepsResult.Failed
+                    koin.get<HealthConnectActivitySync>().readRecentSteps()
+                } ?: RecentStepsResult.Failed
             when (result) {
-                is TodayStepsResult.Read -> {
+                is RecentStepsResult.Read -> {
                     val updater = koin.get<CalorieWidgetUpdater>()
-                    if (!updater.saveSteps(result.steps)) return
+                    // Without new steps the widgets still show when they were last checked.
+                    updater.saveSteps(result.steps)
                     CalorieWidgetProvider.updateAllShown(context)
                     CalorieRingWidget(updater::loadShownModel).updateAllSuspending(context)
                     CalorieGaugeWidget(updater::loadShownModel).updateAllSuspending(context)
                 }
-                TodayStepsResult.NoAccess -> Unit
-                TodayStepsResult.Failed -> {
+                RecentStepsResult.NoAccess -> Unit
+                RecentStepsResult.Failed -> {
                     Log.w(TAG, "Reading steps failed")
                     schedule(context, RETRY_INTERVAL_MILLIS)
                 }

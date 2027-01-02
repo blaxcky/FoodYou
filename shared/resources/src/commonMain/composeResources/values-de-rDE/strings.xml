@@ -527,8 +527,8 @@
     <string name="label_daily_step_goal">Tägliches Schrittziel</string>
     <string name="description_daily_step_goal">Leer lassen, um das Schrittziel auszublenden</string>
     <string name="headline_widget_steps">Schritte im Widget</string>
-    <string name="description_widget_steps_automatic">Werden alle 5 Minuten automatisch aktualisiert. Kalorien ändern sich nur beim Sync.</string>
-    <string name="description_widget_steps_permission">Tippen, um den Hintergrundzugriff zu erlauben, damit das Widget die Schritte alle 5 Minuten aktualisieren kann</string>
+    <string name="description_widget_steps_automatic">Werden samt Kalorien alle 2 Minuten automatisch aktualisiert. In der App ändert sich erst beim Sync etwas.</string>
+    <string name="description_widget_steps_permission">Tippen, um den Hintergrundzugriff zu erlauben, damit das Widget Schritte und Kalorien alle 2 Minuten aktualisieren kann</string>
     <string name="headline_activity_section_steps">Schritte</string>
     <string name="headline_activity_section_training_app">Aus Trainings-App</string>
     <string name="headline_activity_section_manual">Eigene Einträge</string>

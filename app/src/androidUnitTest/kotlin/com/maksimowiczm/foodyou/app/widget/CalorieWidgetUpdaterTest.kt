@@ -3,7 +3,7 @@ package com.maksimowiczm.foodyou.app.widget
 import androidx.datastore.core.DataStore
 import androidx.datastore.preferences.core.Preferences
 import androidx.datastore.preferences.core.emptyPreferences
-import com.maksimowiczm.foodyou.activity.TodaySteps
+import com.maksimowiczm.foodyou.activity.RecentSteps
 import com.maksimowiczm.foodyou.activity.domain.entity.DailyActivitySummary
 import com.maksimowiczm.foodyou.activity.domain.repository.ActivityRepository
 import com.maksimowiczm.foodyou.common.domain.date.DateProvider
@@ -20,7 +20,7 @@ import com.maksimowiczm.foodyou.settings.domain.entity.NutrientsOrder
 import com.maksimowiczm.foodyou.settings.domain.entity.Settings
 import java.lang.reflect.Proxy
 import kotlin.test.assertEquals
-import kotlin.test.assertFalse
+import kotlin.test.assertNull
 import kotlin.test.assertTrue
 import kotlin.time.Instant
 import kotlinx.coroutines.flow.Flow
@@ -57,44 +57,82 @@ class CalorieWidgetUpdaterTest {
     }
 
     @Test
-    fun automaticStepsReplaceOnlyTheStepsAndCalculateNothing() = runTest {
+    fun automaticStepsUpdateTheCaloriesInTheWidgetOnly() = runTest {
         var calculations = 0
+        // 200 kcal from steps and 50 kcal from a workout.
         var summary =
-            DailyActivitySummary(5_000, 0, 5_000, 20.0, 0.0, 20.0, stepsSyncedAt = at(1_000))
-        val updater = updater { calculations++; summary }
+            DailyActivitySummary(5_000, 0, 5_000, 200.0, 0.0, 250.0, workoutEnergyKcal = 50.0,
+                stepsSyncedAt = at(1_000))
+        val updater = updater(kcalPerStep = 0.04) { date ->
+            if (date == today) summary.also { calculations++ } else noActivity
+        }
         val synced = updater.loadModel()
-        calculations = 0
+        assertEquals(250, synced.burnedKcal)
+        assertEquals(at(1_000), synced.stepsReadAt)
 
-        assertTrue(updater.saveSteps(TodaySteps(today, 6_000, at(2_000))))
-        assertEquals(synced.copy(countedSteps = 6_000), updater.loadShownModel())
-        assertFalse(updater.saveSteps(TodaySteps(today, 6_000, at(2_300))))
+        updater.saveSteps(RecentSteps(today, 6_000, 0, at(2_000)))
+        val automatic = updater.loadShownModel()
+        assertEquals(6_000L, automatic.countedSteps)
+        assertEquals(290, automatic.burnedKcal)
+        assertEquals(synced.normalLeftKcal + 40, automatic.normalLeftKcal)
+        assertEquals(at(2_000), automatic.stepsReadAt)
+
+        // Without new steps only the time moves on.
+        calculations = 0
+        updater.saveSteps(RecentSteps(today, 6_000, 0, at(2_120)))
+        assertEquals(automatic.copy(stepsReadAt = at(2_120)), updater.loadShownModel())
         assertEquals(0, calculations)
 
         // Another widget update, such as after logging food, keeps the newer steps.
-        assertEquals(synced.copy(countedSteps = 6_000), updater.loadModel())
+        assertEquals(automatic.copy(stepsReadAt = at(2_120)), updater.loadModel())
 
         // A later sync wins, even if it counts fewer steps because of a new exclusion.
-        summary = summary.copy(countedSteps = 5_500, totalEnergyKcal = 22.0, stepsSyncedAt = at(3_000))
+        summary =
+            summary.copy(countedSteps = 5_500, stepEnergyKcal = 220.0, totalEnergyKcal = 270.0,
+                stepsSyncedAt = at(3_000))
         val resynced = updater.loadModel()
         assertEquals(5_500L, resynced.countedSteps)
-        assertEquals(22, resynced.burnedKcal)
+        assertEquals(270, resynced.burnedKcal)
+        assertEquals(at(3_000), resynced.stepsReadAt)
         assertEquals(resynced, updater.loadShownModel())
+    }
+
+    @Test
+    fun yesterdaysUnsyncedStepsChangeTheWeeklyGoalButNotTheNormalOne() = runTest {
+        val yesterday = LocalDate(2026, 9, 7)
+        // The deficit is large enough that yesterday's savings do not reach the cap at the normal goal.
+        val updater = updater(kcalPerStep = 0.04, dietEnergyDeficitKcal = 1_500.0) { date ->
+            if (date == yesterday) {
+                DailyActivitySummary(5_000, 0, 5_000, 200.0, 0.0, 200.0, stepsSyncedAt = at(1_000))
+            } else noActivity
+        }
+        updater.saveSteps(RecentSteps(today, 0, 5_000, at(2_000)))
+        val before = updater.loadShownModel()
+
+        updater.saveSteps(RecentSteps(today, 0, 20_000, at(3_000)))
+        val after = updater.loadShownModel()
+
+        assertEquals(before.normalLeftKcal, after.normalLeftKcal)
+        assertTrue(after.dietLeftKcal!! > before.dietLeftKcal!!)
     }
 
     @Test
     fun automaticStepsOfANewDayLoadThatDay() = runTest {
         var now = today
-        val updater = updater({ now }) { DailyActivitySummary(0, 0, 0, 0.0, 0.0, 0.0) }
-        updater.loadModel()
-        updater.saveSteps(TodaySteps(today, 9_000, at(1_000)))
+        val updater = updater({ now }) { noActivity }
+        updater.saveSteps(RecentSteps(today, 9_000, 0, at(1_000)))
         now = LocalDate(2026, 9, 9)
 
-        assertEquals(0L, updater.loadModel().countedSteps)
-        assertTrue(updater.saveSteps(TodaySteps(now, 12, at(2_000))))
+        val unread = updater.loadModel()
+        assertEquals(0L, unread.countedSteps)
+        assertNull(unread.stepsReadAt)
+        updater.saveSteps(RecentSteps(now, 12, 9_500, at(2_000)))
         val shown = updater.loadShownModel()
         assertEquals(now, shown.date)
         assertEquals(12L, shown.countedSteps)
     }
+
+    private val noActivity = DailyActivitySummary(0, 0, 0, 0.0, 0.0, 0.0)
 
     private val today = LocalDate(2026, 9, 8)
 
@@ -102,6 +140,8 @@ class CalorieWidgetUpdaterTest {
 
     private fun updater(
         date: () -> LocalDate = { today },
+        kcalPerStep: Double? = null,
+        dietEnergyDeficitKcal: Double? = null,
         summary: (LocalDate) -> DailyActivitySummary,
     ): CalorieWidgetUpdater {
         val dateProvider = stub<DateProvider> { method, _ ->
@@ -128,7 +168,13 @@ class CalorieWidgetUpdaterTest {
             },
             settingsRepository = stub<UserPreferencesRepository<Settings>> { method, _ ->
                 check(method == "observe")
-                flowOf(defaultSettings())
+                flowOf(
+                    defaultSettings()
+                        .copy(
+                            stepsCaloriesPerStepKcal = kcalPerStep,
+                            dietEnergyDeficitKcal = dietEnergyDeficitKcal,
+                        )
+                )
             },
             dateProvider = dateProvider,
             snapshotStore = CalorieWidgetSnapshotStore(MemoryDataStore()),
